@@ -1,0 +1,121 @@
+﻿using System;
+using System.Drawing;
+using System.IO;
+using System.Windows.Forms;
+using System.Linq;
+using System.Globalization;
+
+namespace LumiMeter {
+partial class Meter {
+ static ToolStripMenuItem Item(ToolStripItemCollection items,string title,Action act=null,bool selected=false){
+  var it=new ToolStripMenuItem(title){Checked=selected};
+  if(act!=null)it.Click+=(s,e)=>act();items.Add(it);return it;
+ }
+ void FillThemes(ToolStripItemCollection colors){
+  while(colors.Count>0){var previous=colors[0];colors.RemoveAt(0);previous.Dispose();}
+  CheckTheme();
+  foreach(int value in new[]{1,0,2,3}){
+   int k=value;if(k==0&&Daytime)continue;
+   Item(colors,new[]{"暗夜","经典","青松","星光"}[k],()=>{cfg.Theme=k;Apply();},activeTheme==k);
+  }
+ }
+ void BuildMenu(){
+  var m=menu.Items;
+  while(m.Count>0){var old=m[0];m.RemoveAt(0);old.Dispose();}
+  var modes=Item(m,"模式").DropDownItems;
+  var simple=Item(modes,"简约",null,cfg.Mode==0).DropDownItems;
+  Item(modes,"正常",()=>{cfg.Mode=1;Apply();},cfg.Mode==1);
+  Item(modes,"精彩",()=>{cfg.Mode=2;Apply();},cfg.Mode==2);
+  for(int j=0;j<3;j++){
+   int k=j;string label=k==2?"剩余比例较少的一项":names[k]+"额度";
+   Item(simple,label,()=>{cfg.Period=k;cfg.Mode=0;Apply();},cfg.Period==k);
+  }
+  var palette=Item(m,"配色");
+  FillThemes(palette.DropDownItems);
+  palette.DropDownOpening+=(s,e)=>{
+   if(palette.DropDownItems.Count!=(Daytime?3:4)){
+    FillThemes(palette.DropDownItems);
+    var renderer=menu.Renderer as DesktopMenu;
+    if(renderer!=null)renderer.Style(palette.DropDown,menu.Font,false);
+   }
+  };
+  var style=Item(m,"位置").DropDownItems;
+  Item(style,"贴近边缘时吸附",()=>{cfg.Snap=!cfg.Snap;Save();},cfg.Snap);
+  Item(style,"锁定位置",()=>{cfg.Lock=!cfg.Lock;Save();},cfg.Lock);
+  Item(style,"回到右上方",()=>{if(preview)cfg.Free=new Position();else cfg.Follow=new Position();cfg.Lock=false;Apply();});
+  Item(style,"独立置顶预览",SwitchPreview,preview);
+  Item(style,"3秒后绑定前台窗口",()=>{
+   preview=false;bindTime=DateTime.UtcNow.AddSeconds(3);
+   Notice("绑定窗口","请在3秒内切换到 ChatGPT。");
+  });
+  Item(style,"恢复自动识别 ChatGPT",()=>{preview=false;bound=lastSeen=IntPtr.Zero;bindTime=DateTime.MinValue;});
+  var frames=Item(m,"动效帧率").DropDownItems;
+  foreach(int value in FramePump.Rates){
+   int rate=value;
+   Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);
+  }
+  m.Add(new ToolStripSeparator());
+  var focus=Item(m,focusEnd>DateTime.UtcNow?"专注中   "+FocusClock():"专注计时").DropDownItems;
+  foreach(int minutes in new[]{15,25,45,60}){int n=minutes;Item(focus,n+"分钟",()=>FocusTimer(n));}
+  if(focusEnd>DateTime.UtcNow)Item(focus,"结束计时",()=>FocusTimer(0));
+  var sound=Item(m,"提示音").DropDownItems;
+  Item(sound,"启用提示音",()=>{cfg.CompletionSound=!cfg.CompletionSound;completion.Reset();Save();},cfg.CompletionSound);
+  sound.Add(new ToolStripSeparator());
+  Item(sound,"默认",()=>SelectSound(false),!cfg.UseImportedSound);
+  if(cfg.UseImportedSound||(!Sample&&File.Exists(Tone.PathName)))
+   Item(sound,"已导入的提示音",()=>SelectSound(true),cfg.UseImportedSound);
+  Item(sound,"导入…",ImportSound);
+  sound.Add(new ToolStripSeparator());
+  var volume=Item(sound,"音量   "+cfg.SoundVolume+"%");
+  var slider=new VolumeSlider(cfg.SoundVolume,Pale){Size=new Size(Pixels(184),Pixels(34))};
+  slider.ValueChanged+=(o,e)=>{
+   cfg.SoundVolume=slider.Value;completion.Volume=slider.Value;volume.Text="音量   "+slider.Value+"%";
+  };
+  var popup=(ToolStripDropDownMenu)volume.DropDown;
+  popup.ShowImageMargin=false;popup.ShowCheckMargin=false;
+  volume.DropDownItems.Add(new ToolStripControlHost(slider){AutoSize=false,Size=slider.Size,Margin=Padding.Empty});
+  volume.DropDownClosed+=(o,e)=>Save();
+  Item(sound,"试听",()=>completion.Play());
+  var alerts=Item(m,"额度提醒").DropDownItems;
+  foreach(int value in new[]{30,20,10,5,0}){int n=value;Item(alerts,n>0?"降至"+n+"%时通知":"关闭低额度通知",()=>{cfg.Alert=n;Save();},cfg.Alert==n);}
+  alerts.Add(new ToolStripSeparator());Item(alerts,"检测到重置时通知",()=>{cfg.ResetNotice=!cfg.ResetNotice;Save();},cfg.ResetNotice);
+  var data=Item(m,"数据").DropDownItems;
+  var normalPeriod=Item(data,"单仪表盘周期").DropDownItems;
+  for(int j=0;j<3;j++){
+   int k=j;Item(normalPeriod,k==2?"剩余比例较少的一项":names[k]+"额度",()=>{cfg.NormalPeriod=k;Apply();},cfg.NormalPeriod==k);
+  }
+  Item(data,"官方在线查询",()=>{cfg.Online=!cfg.Online;ClearData();Save();},cfg.Online);
+  var refresh=Item(m,"刷新").DropDownItems;
+  Item(refresh,hand==null?"立即刷新":"立即刷新（退出手动）",RefreshNow);
+  refresh.Add(new ToolStripSeparator());
+  foreach(int sec in new[]{10,20,60}){int n=sec;Item(refresh,"前台每"+n+"秒查询",()=>{cfg.Interval=n;nextRead=DateTime.MinValue;Save();InvalidateContent();},cfg.Interval==n);}
+  Item(data,"允许本地记录作为后备",()=>{cfg.Local=!cfg.Local;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
+  Item(data,"手动填写剩余百分比",Manual,hand!=null);
+  Item(data,"选择官方 codex.exe…",PickCli);
+  Item(data,"恢复内置组件",()=>{cfg.ChosenExe="";cli=DesktopCli.Bundled();processCli=null;ClearData();Save();},String.IsNullOrEmpty(cfg.ChosenExe));
+  Item(data,"切换账号后重新连接",ClearData);
+
+  bool enabled=StartupLink.Enabled;
+  Item(m,"登录待命",()=>{
+   if(!StartupLink.Set(!enabled,StartupLink.PathName))MessageBox.Show("无法更改启动文件夹。可按 Win + R 输入 shell:startup，手动添加或移除LumiMeter快捷方式。","LumiMeter");
+   else Notice("登录待命",enabled?"已关闭。下次需要手动打开LumiMeter。":"已启用。登录 Windows 后将自动等待 ChatGPT。");
+  },enabled);
+  m.Add(new ToolStripSeparator());
+  Item(m,"编辑界面",EditSurface);
+  Item(m,"连接详情",Diagnostics);
+  Item(m,"退出 LumiMeter",()=>Application.Exit());
+  new DesktopMenu(!Pale).Style(menu,Font,true);
+  popup.Padding=new Padding(Pixels(3),Pixels(4),Pixels(3),Pixels(4));
+ }
+ void PickCli(){
+  modal=true;
+  try{using(var dlg=new OpenFileDialog{Title="仅选择来自 OpenAI 的可信 codex.exe",Filter="Codex 官方组件|codex.exe",CheckFileExists=true}){
+   if(dlg.ShowDialog()!=DialogResult.OK||!String.Equals(Path.GetFileName(dlg.FileName),"codex.exe",StringComparison.OrdinalIgnoreCase))return;
+   if(MessageBox.Show("LumiMeter将使用所选组件查询额度。请仅在确认来自 OpenAI 时继续。\n\n"+dlg.FileName,"选择官方组件",MessageBoxButtons.OKCancel,MessageBoxIcon.Information)!=DialogResult.OK)return;
+   cfg.ChosenExe=dlg.FileName;ClearData();Save();
+  }}finally{modal=false;}
+ }
+}
+}
+
+

@@ -1,0 +1,352 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Drawing.Imaging;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using System.Threading;
+using System.Windows.Forms;
+using System.Web.Script.Serialization;
+using LumiMeter;
+
+static class Smoke {
+ static int assertions;
+ static string output;
+ static BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
+ static T Get<T>(object o,string name){return (T)o.GetType().GetField(name,flags).GetValue(o);}
+ static void Set(object o,string name,object value){o.GetType().GetField(name,flags).SetValue(o,value);}
+ static void Run(object o,string method,params object[] args){o.GetType().GetMethod(method,flags).Invoke(o,args);}
+ static void Check(bool ok,string name){if(!ok)throw new Exception(name);assertions++;}
+ static Bitmap Capture(Control c){
+  var b=new Bitmap(c.Width,c.Height);
+  c.DrawToBitmap(b,new Rectangle(Point.Empty,c.Size));return b;
+ }
+ static void Save(Control c,string name){
+  if(output==null)return;
+  var form=c as Form;
+  if(form!=null&&!(form is Meter)){
+   form.StartPosition=FormStartPosition.Manual;form.Location=new Point(-5000,-5000);
+   form.Opacity=0;form.ShowInTaskbar=false;form.Show();form.Update();
+   var origin=form.PointToScreen(Point.Empty);
+   using(var all=Capture(form))
+   using(var client=all.Clone(new Rectangle(origin.X-form.Left,origin.Y-form.Top,form.ClientSize.Width,form.ClientSize.Height),PixelFormat.Format32bppArgb))
+    client.Save(Path.Combine(output,name+".png"),ImageFormat.Png);
+   form.Hide();
+  }else using(var b=Capture(c))b.Save(Path.Combine(output,name+".png"),ImageFormat.Png);
+ }
+ static Reading Sample(double hour,double week,int reset){
+  return new Reading{At=DateTime.UtcNow,Plan="PLUS",Source=Origin.Account,Slot=new[]{
+   new Limit{Left=hour,Reset=DateTime.UtcNow.AddMinutes(reset)},
+   new Limit{Left=week,Reset=DateTime.UtcNow.AddDays(4)}}};
+ }
+ static void Data(){
+  var json=@"{""rateLimits"":{""limitId"":""codex"",""primary"":{""windowDurationMins"":300,""usedPercent"":24},""secondary"":{""windowDurationMins"":10080,""usedPercent"":98}}}";
+  var r=Decode.Account(Decode.Json(json));
+  Check(r.P(0)==76&&r.P(1)==2&&r.Choose(2)==1,"decode");
+  Check(Decode.Account(Decode.Json(json.Replace("codex","other")))==null,"other limits");
+  Check(Decode.Account(Decode.Json(json.Replace(":24",":142").Replace(":98",":-1")))==null,"invalid limits");
+  Check(Decode.Account(null)==null&&Decode.Usage(null)==null,"empty response");
+  r.Slot[0].Reset=DateTime.UtcNow.AddSeconds(-1);Check(r.P(0)==-1,"expired");
+  var bytes=Encoding.UTF8.GetBytes("{\"timestamp\":\"2025-01-01T00:00:00Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"rate_limits\":{\"limit_id\":\"codex\",\"primary\":{\"window_minutes\":300,\"used_percent\":36}}}}\n{\"partial\":");
+  Check(Logs.FromTail(bytes,bytes.Length).P(0)==64&&Logs.FromTail(bytes,3)==null,"incomplete line");
+  var settings=new Settings{AnimationFps=0,NormalView=44,NormalPeriod=-1,Texts=null};
+  settings.EnsureStyles();
+  Check(settings.NormalView==0&&settings.Texts.Count==0&&settings.NormalPeriod==2&&settings.AnimationFps==165,"invalid preferences");
+  var path=Path.Combine(Path.GetTempPath(),"rm-smoke-"+Guid.NewGuid().ToString("N")+".json");
+  try{
+   Check(settings.SaveTo(path),"create settings");settings.AnimationFps=120;
+   Check(settings.SaveTo(path),"update settings");
+   using(var locked=File.Open(path,FileMode.Open,FileAccess.Read,FileShare.None)){
+    settings.AnimationFps=60;Check(!settings.SaveTo(path),"locked settings");
+   }
+   Check(new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(path)).AnimationFps==120,"preserve prior settings");
+  }finally{if(File.Exists(path))File.Delete(path);}
+  int errors=0,reads=0,activityErrors=0;
+  using(var pipe=new AccountPipe(a=>a(),r1=>reads++,a=>{},e=>errors++,e=>activityErrors++)){
+   Check(!pipe.CanRequestActivity,"no activity without connection");
+   Set(pipe,"query",1);Run(pipe,"Receive","{\"method\":\"account/rateLimits/updated\",\"params\":"+json+"}");
+   Check(reads==0,"ignore early push");
+   Set(pipe,"queryDeadline",-1L);pipe.CheckTimeout();pipe.CheckTimeout();Check(errors==1&&!pipe.Waiting,"one timeout");
+   Set(pipe,"usage",14);Set(pipe,"usageDeadline",-1L);pipe.CheckTimeout();pipe.CheckTimeout();
+   Check(activityErrors==1&&!pipe.LoadingActivity,"usage timeout");
+   Run(pipe,"Receive","{\"id\":14,\"result\":"+json+"}");Check(reads==0,"late response");
+  }
+ }
+ static void Logic(Meter m,Settings s){
+  Check(!typeof(Meter).GetFields(flags).Any(x=>x.FieldType==typeof(ToolTip))&&!Words.Index.Keys.Any(x=>x.StartsWith("tip.")),"no hover popup");
+  Run(m,"ClearData");Run(m,"Success",Sample(66,72,101));Run(m,"Success",Sample(99,68,295));
+  Check(Reading.Change(m.baseline,m.online,0)==0&&Reading.Change(m.baseline,m.online,1)==4,"independent windows");
+  Set(m,"sessionNote","old session");Run(m,"ClearData");
+  Check(Get<string>(m,"sessionNote")==""&&m.online==null&&m.baseline==null,"switch account");
+  for(int i=0;i<14;i++)Run(m,"Error","test");
+  Check(Get<int>(m,"failures")==5&&Get<DateTime>(m,"nextRead")>DateTime.UtcNow.AddSeconds(470),"bounded backoff");
+  Run(m,"RefreshNow");var limit=Get<DateTime>(m,"manualRefresh");Run(m,"RefreshNow");
+  Check(limit==Get<DateTime>(m,"manualRefresh"),"refresh debounce");
+  Set(m,"modalOpen",true);
+  Set(m,"lastStep",DateTime.UtcNow.AddHours(1));Run(m,"Step");
+  Check(Get<DateTime>(m,"manualRefresh")==DateTime.MinValue,"clock rollback");
+  Set(m,"modalOpen",false);
+  Check(Get<NotifyIcon>(m,"tray").Text==BuildInfo.Title,"tray");
+  foreach(int minute in new[]{329,330,1079,1080,1439,0}){
+   s.Theme=0;m.sampleHour=minute/60;m.sampleMinute=minute%60;m.LayoutCard();Run(m,"BuildMenu");
+   bool day=minute>=330&&minute<1080;
+   var items=Get<ContextMenuStrip>(m,"menu").Items;
+   var colors=((ToolStripMenuItem)items[1]).DropDownItems;
+   Check(colors[0].Text=="经典"&&colors.Count==(day?3:4)&&colors[1].Text==(day?"青松":"暗夜"),"theme order");
+   Check(s.Theme==0&&Get<int>(m,"activeTheme")== (day?1:0),"time");
+   var choices=items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="提示音").DropDownItems;
+   Check(choices[0].Text=="启用提示音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
+   choices[0].PerformClick();Check(!s.CompletionSound,"mute");choices[0].PerformClick();
+   s.UseImportedSound=true;choices[2].PerformClick();Check(!s.UseImportedSound&&s.CompletionSound,"default");
+   Check(items[3].Text=="动效帧率"&&items[items.Count-2].Text=="连接详情"&&items[items.Count-3].Text=="编辑界面","menu");
+  }
+  for(int i=0;i<3;i++){Run(m,"SetHover",i);Check(m.Cursor==Cursors.Default,"pointer");}
+  Run(m,"SetHover",-1);
+  foreach(ToolStripMenuItem item in ((ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[3]).DropDownItems){
+   item.PerformClick();Check(item.Text==s.AnimationFps+" FPS"&&Get<FramePump>(m,"flow").Rate==s.AnimationFps,"rate");
+  }
+ }
+ static void Scenes(){
+  Check(Meter.SplitLines(" 甲｜乙 | |丙").SequenceEqual(new[]{"甲","乙","丙"})&&Meter.SplitLines(" ｜ ").Length==0,"custom phrases");
+  var s=new Settings{Mode=2,Theme=1};
+  using(var m=Meter.Example(s)){
+   try{
+    foreach(int theme in new[]{1,0,2,3})foreach(int h in new[]{9,21})foreach(int tab in new[]{0,1,2}){
+     s.Theme=theme;s.Tab=tab;m.sampleHour=h;m.previewTime=0;m.LayoutCard();
+     Check(m.ViewAt(new Point((int)(415*m.scale),(int)((65+54*tab)*m.scale)))==tab,"side view");
+     Check(m.ViewAt(new Point((int)(190*m.scale),(int)(70*m.scale)))==-1,"old tabs removed");
+     using(var a=Capture(m)){
+      m.previewTime=.81;
+      using(var b=Capture(m)){
+       int changes=0;for(int x=0;x<m.Width;x+=3)for(int y=0;y<m.Height;y+=3)if(a.GetPixel(x,y)!=b.GetPixel(x,y))changes++;
+       Check(changes>50,"sky");
+       if(theme==3&&tab==1)for(int x=290;x<340;x++)for(int y=95;y<104;y++)Check(a.GetPixel(x,y)==b.GetPixel(x,y),"spent track");
+      }
+     }
+    }
+    m.scale=1.5f;m.previewTime=.72;
+    foreach(int theme in new[]{0,1,2,3}){
+     s.Theme=theme;s.Tab=0;m.sampleHour=21;m.LayoutCard();
+     foreach(string plan in new[]{"PLUS","PRO"}){
+      m.online.Plan=plan;m.LayoutCard();m.previewTime=0;
+      using(var a=Capture(m)){
+       m.previewTime=1.34;
+       using(var b=Capture(m)){
+        int delta=0;
+        for(int x=220;x<300;x++)for(int y=32;y<51;y++)if(a.GetPixel(x,y)!=b.GetPixel(x,y))delta++;
+        Check(delta>20,"badge motion");
+        var color=b.GetPixel(225,39);
+        Check(plan=="PRO"?color.R>color.B+35:color.B>=color.R,"badge color");
+       }
+      }
+     }
+    }
+    for(int i=0;i<4;i++){
+     m.online.Plan=i==0||i==3?"PRO":"PLUS";s.Theme=i;s.Tab=i==2?2:i==3?1:0;m.sampleHour=i==1||i==2?10:21;m.LayoutCard();
+     Save(m,new[]{"night","classic","pine","starlight"}[i]);
+    }
+    for(int mode=0;mode<=1;mode++)for(int index=0;index<3;index++)for(int theme=0;theme<4;theme++){
+     s.Theme=theme;s.Mode=mode;s.NormalView=index;s.Period=index;m.LayoutCard();
+     if(mode==1)Check(m.ViewAt(new Point((int)(220*m.scale),(int)(155*m.scale)))==3,"normal settings");
+     using(var b=Capture(m))Check(b.Width>100,"compact");
+     if(theme==1&&mode==1&&index==0)Save(m,"normal");
+    }
+    m.scale=1;s.Mode=2;s.Theme=1;s.Tab=0;m.LayoutCard();
+    using(var form=GetAux(m,"info"))Save(form,"connection");
+    using(var form=GetAux(m,"manual"))Save(form,"manual");
+    using(var designer=new Designer(s)){
+     foreach(var field in Words.All){
+      designer.SelectField(field.Id);Check(designer.CurrentId==field.Id,"editor "+field.Id);
+      using(var b=Capture(Get<Proof>(designer,"preview"))){}
+     }
+     designer.SelectField("phrases");Save(designer,"editor");
+     designer.pattern.Text="第一句｜第二句";
+     Check(designer.Work.Get("phrases").Pattern=="第一句｜第二句","editable lines");
+     var example=designer.Example;
+     example.scale=1;example.LayoutCard();example.previewTime=0;
+     using(var first=Capture(example)){
+      example.previewTime=5;
+      using(var second=Capture(example)){
+       int diff=0;
+       for(int x=300;x<366;x++)for(int y=254;y<274;y++)
+        if(first.GetPixel(x,y)!=second.GetPixel(x,y))diff++;
+       Check(diff>25,"next phrase");
+      }
+     }
+     designer.pattern.Text="";
+     using(var empty=Capture(example))Check(Get<string[]>(example,"lines").Length==0,"hidden when empty");
+    }
+    Logic(m,s);
+    if(output!=null){
+     m.sampleHour=21;s.Theme=1;m.LayoutCard();
+     var menu=Get<ContextMenuStrip>(m,"menu");
+     menu.Opacity=0;menu.Show(new Point(25,25));menu.Update();
+     Save(menu,"menu");menu.Close();
+     var quick=Get<ContextMenuStrip>(m,"quick");quick.Opacity=0;
+     foreach(int mode in new[]{0,1,2}){
+      s.Mode=mode;m.sampleHour=21;m.LayoutCard();
+      Run(m,"Release",m,new MouseEventArgs(MouseButtons.Right,1,5,5,0));
+      Check(quick.Visible&&!menu.Visible&&quick.Items.Count==4,"right click quick palette");
+      if(mode==2)Save(quick,"palette");
+      quick.Items[2].PerformClick();quick.Close();
+      Check(s.Theme==2&&s.Mode==mode,"quick theme applied");
+      s.Theme=1;
+     }
+     m.sampleHour=10;m.LayoutCard();
+     Run(m,"Release",m,new MouseEventArgs(MouseButtons.Right,1,5,5,0));
+     Check(quick.Items.Count==3&&quick.Items[0].Text=="经典","day palette");quick.Close();
+     m.sampleHour=21;m.LayoutCard();
+     using(var icon=Meter.MakeIcon())using(var b=icon.ToBitmap())b.Save(Path.Combine(output,"tray.png"));
+     var face=new MouseEventArgs(MouseButtons.Left,1,31,24,0);
+     Run(m,"Press",m,face);
+     Check(Get<bool>(m,"buddyDown")&&Get<System.Media.SoundPlayer>(m,"duck")!=null,"press loads duck");
+     Run(m,"Release",m,face);
+     Check(!Get<bool>(m,"buddyDown")&&!m.Capture,"portrait release");
+     double start=Get<Stopwatch>(m,"clock").Elapsed.TotalSeconds;
+     Check(m.Cursor==Cursors.Default,"default pointer");
+     Check(m.Pose(start+.050).Height<43,"quick press squash");
+     Check(Math.Abs(m.Pose(start+1).Height-45)<.01,"spring settles");
+     var gear=new MouseEventArgs(MouseButtons.Left,1,415,227,0);
+     Run(m,"Press",m,gear);Run(m,"Release",m,gear);
+     Check(menu.Visible&&s.Tab==0,"gear opens settings");
+     var sounds=((ToolStripMenuItem)menu.Items[6]).DropDownItems;
+     var vol=sounds.OfType<ToolStripMenuItem>().First(x=>x.Text.StartsWith("音量"));
+     var bar=(VolumeSlider)((ToolStripControlHost)vol.DropDownItems[0]).Control;
+     Run(bar,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,bar.Width/2,15,0));
+     Check(s.SoundVolume==50&&vol.Text.Contains("50%"),"slider midpoint");
+     Run(bar,"OnMouseMove",new MouseEventArgs(MouseButtons.Left,1,bar.Width,15,0));
+     Run(bar,"OnMouseUp",new MouseEventArgs(MouseButtons.Left,1,bar.Width,15,0));
+     Check(s.SoundVolume==100,"slider drag");
+     Run(bar,"OnKeyDown",new KeyEventArgs(Keys.Home));Check(s.SoundVolume==0,"slider home");
+     bar.Value=62;Save(bar,"volume");menu.Close();
+     foreach(int theme in new[]{0,1,2,3}){
+      s.Theme=theme;m.LayoutCard();menu.Show(new Point(25,25));menu.Update();
+      var soundMenu=(ToolStripMenuItem)menu.Items[6];
+      var volumeMenu=soundMenu.DropDownItems.OfType<ToolStripMenuItem>().First(x=>x.Text.StartsWith("音量"));
+      soundMenu.DropDown.Opacity=0;volumeMenu.DropDown.Opacity=0;
+      soundMenu.ShowDropDown();volumeMenu.ShowDropDown();volumeMenu.DropDown.Update();
+      Check(volumeMenu.DropDown.Visible&&volumeMenu.DropDown.ClientRectangle.Contains(volumeMenu.DropDownItems[0].Bounds),"volume popup");
+      Save(volumeMenu.DropDown,"volume-"+theme);
+      volumeMenu.HideDropDown();soundMenu.HideDropDown();
+      var exit=menu.Items[menu.Items.Count-1];
+      foreach(bool hover in new[]{false,true}){
+       if(hover)exit.Select();
+       using(var snap=Capture(menu)){
+        var box=Rectangle.Intersect(exit.Bounds,menu.ClientRectangle);int reds=0;
+        for(int x=box.Left+30;x<box.Right-5;x++)for(int y=box.Top+4;y<box.Bottom-4;y++)
+         if(snap.GetPixel(x,y).ToArgb()==Color.FromArgb(255,116,123).ToArgb())reds++;
+        Check(reds>0,"exit red");
+        var backdrop=snap.GetPixel(box.Right-18,box.Top+box.Height/2);
+        Check(backdrop.ToArgb()==(hover?Color.FromArgb(87,40,53):Color.FromArgb(73,35,47)).ToArgb(),"contrast background");
+       }
+      }
+      menu.Close();
+     }
+    }
+   }finally{m.Stop();m.Stop();}
+  }
+ }
+ static Form GetAux(Meter m,string key){
+  return (Form)typeof(Meter).GetMethod("Auxiliary",flags).Invoke(m,new object[]{key,new Func<bool>(()=>false)});
+ }
+ // A local protocol fixture. No real server, settings or account are touched.
+ static int Simulator(){
+  var js=new JavaScriptSerializer();
+  string line;
+  while((line=Console.ReadLine())!=null){
+   var m=Decode.Json(line);var id=Decode.Num(m,"id");
+   string method=Decode.Str(m,"method");
+   if(method=="initialized")continue;
+   if(method=="initialize")Console.WriteLine("{\"id\":1,\"result\":{}}");
+   else if(method=="account/rateLimits/read"){
+    Console.WriteLine("not-json");
+    Console.WriteLine("{\"id\":999999,\"result\":{}}");
+    Console.WriteLine(js.Serialize(new{id=id,result=new{rateLimits=new{limitId="codex",primary=new{windowDurationMins=300,usedPercent=19}}}}));
+   }else if(method=="account/usage/read"){
+    Console.WriteLine(js.Serialize(new{id=id,result=new{summary=new{currentStreakDays=6}}}));
+   }else return 2;
+  }
+  return 0;
+ }
+ static void Integration(){
+  var queue=new System.Collections.Concurrent.ConcurrentQueue<Action>();
+  int reads=0,usage=0,errors=0;
+  using(var pipe=new AccountPipe(queue.Enqueue,r=>{Check(r.P(0)==81,"wire value");reads++;},a=>{Check(a.Streak==6,"usage value");usage++;},e=>errors++,e=>errors++)){
+   string exe=Application.ExecutablePath;
+   pipe.Request(exe);pipe.Request(exe);
+   var watch=Stopwatch.StartNew();
+   bool requested=false;
+   while(usage==0&&errors==0&&watch.ElapsedMilliseconds<8000){
+    Action a;if(queue.TryDequeue(out a))a();else Thread.Sleep(4);
+    if(!requested&&reads>0&&pipe.CanRequestActivity){
+     requested=true;pipe.RequestActivity();pipe.RequestActivity();
+    }
+   }
+   Check(errors==0&&reads==1&&usage==1,"server exchange");
+   pipe.Dispose();Check(!pipe.Running&&!pipe.Waiting&&!pipe.LoadingActivity,"disconnect");
+  }
+ }
+ static void Animation(){
+  var settings=new Settings{Mode=2,Theme=3,AnimationFps=120};
+  using(var m=Meter.Example(settings)){
+   var pump=Get<FramePump>(m,"flow");
+   try{
+    m.Location=new Point(-4000,-4000);m.Opacity=0;m.Show();
+    var menu=Get<ContextMenuStrip>(m,"menu");
+    menu.Opacity=0;menu.Show(new Point(20,20));Check(menu.Visible,"first open");
+    int count=0;var sw=Stopwatch.StartNew();
+    m.Paint+=(o,e)=>{count++;if(sw.ElapsedMilliseconds>550)pump.Stop();};
+    while(sw.ElapsedMilliseconds<700&&pump.Enabled){Application.DoEvents();Thread.Sleep(1);}
+
+    Check(menu.Visible&&count>2,"animation with open menu");
+    Console.WriteLine("Animated paints with menu: "+count);
+    menu.Close();m.Hide();Check(!pump.Enabled,"stop when hidden");
+    for(int i=0;i<12;i++){
+     menu.Show(new Point(20,20));Check(menu.Visible&&menu.Items.Count==15,"reopen");
+     menu.Close();
+    }
+    m.Show();Check(pump.Enabled,"resume");
+    typeof(Meter).GetProperty("modal",flags).SetValue(m,true,null);
+    Check(!pump.Enabled,"no modal background rendering");
+    typeof(Meter).GetProperty("modal",flags).SetValue(m,false,null);
+    Check(pump.Enabled,"resume after modal");
+    m.Hide();Check(!pump.Enabled,"hide again");
+   }finally{m.Stop();}
+  }
+ }
+ [STAThread]static int Main(string[] args){
+  try{
+   if(args.Length==1&&args[0]=="app-server")return Simulator();
+   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+   if(args.Length>0){output=args[0];Directory.CreateDirectory(output);}
+   string wav=Path.Combine(Path.GetTempPath(),"rm-audio-"+Guid.NewGuid().ToString("N")+".wav");
+   try{
+    using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))
+    using(var br=new BinaryReader(stream)){
+     var bytes=Tone.Normalize(br.ReadBytes((int)stream.Length));
+     Check(CompletionWatch.Scale(bytes,100).SequenceEqual(bytes),"full volume");
+     Check(CompletionWatch.Scale(bytes,0).Skip(44).All(x=>x==0),"mute");
+     var half=CompletionWatch.Scale(bytes,50);
+     Check(Enumerable.Range(0,1000).All(i=>BitConverter.ToInt16(half,44+i*2)==BitConverter.ToInt16(bytes,44+i*2)/2),"half");
+     Tone.Store(wav,bytes);Tone.Store(wav,bytes);
+     Check(Tone.Read(wav).SequenceEqual(bytes),"wav copy");
+     bytes[16]=255;bytes[17]=255;bytes[18]=255;bytes[19]=127;
+     try{Tone.Normalize(bytes);throw new Exception("malformed header");}catch(InvalidDataException){}
+    }
+   }finally{if(File.Exists(wav))File.Delete(wav);}
+   var sound=new CompletionState();
+   Check(!sound.Observe(1,0)&&!sound.Observe(0,500)&&!sound.Observe(0,3000)&&!sound.Observe(1,4900),"pause");
+   Check(!sound.Observe(0,5000)&&!sound.Observe(-1,7000)&&!sound.Observe(0,7500)&&!sound.Observe(0,10000)&&sound.Observe(0,12500)&&!sound.Observe(0,13000),"once");
+   Check(!sound.Observe(1,14000)&&!sound.Observe(0,14500)&&!sound.Observe(0,25000),"resume after sleep");
+   using(var audio=new System.Media.SoundPlayer(Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))){audio.Load();Check(audio.IsLoadCompleted,"audio");}
+   var old=new Settings();old.Texts["n.used"]=new Letter{Pattern="已用 {已用}",Bold=true};
+   old.EnsureStyles();Check(old.Texts["n.used"].Pattern=="已用{已用}"&&old.Texts["n.used"].Bold,"spacing migration");
+   Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+  }catch(Exception e){Console.Error.WriteLine(e);return 1;}
+ }
+}
+
+
