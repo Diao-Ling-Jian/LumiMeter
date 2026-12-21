@@ -58,15 +58,15 @@ partial class Meter {
   if(!s.Valid||Highlight==id+"expired"){DrawField(g,id+"expired",x,y,w,h,c,align);return;}
   string date=s.Reset.Value.ToLocalTime().ToString("MM/dd HH:mm");
   string countdown=ResetText(k,true).Replace("后重置","");
-  if(Sample){countdown=k==1?"5天12小时":"2小时41分";date=k==1?"12/25 14:00":"12/20 04:41";}
-  DrawField(g,id+"reset",x,y,w,h,c,align,absolute?date:countdown,names[k],absolute?countdown:date);
+  if(Sample&&s.Minutes==0){countdown=k==1?"5天12小时":"2小时41分";date=k==1?"12/25 14:00":"12/20 04:41";}
+  DrawField(g,id+"reset",x,y,w,h,c,align,absolute?date:countdown,Period(k),absolute?countdown:date);
  }
  void Normal(Graphics g){
   int k=Chosen;double p=P(k);
   Gauge(g,96,85,61,10.5f,p);
-  DrawField(g,"n.left",43,55,106,42,ink,1,Pct(p),names[k],p<0?"—":Pct(100-p));
+  DrawField(g,"n.left",43,55,106,42,ink,1,Pct(p),Period(k),p<0?"—":Pct(100-p));
   if(p<0||Highlight=="n.missing")DrawField(g,"n.missing",43,97,106,23,hint,1);
-  else DrawField(g,"n.used",43,97,106,23,hint,1,Pct(100-p),names[k],Pct(p));
+  else DrawField(g,"n.used",43,97,106,23,hint,1,Pct(100-p),Period(k),Pct(p));
   DrawReset(g,k,"n.",3,141,186,33,secondary,1,false);
   if(!Fresh&&p>=0)Dot(g,96,132,2.4f,warn);
  }
@@ -82,25 +82,48 @@ partial class Meter {
   DrawField(g,running?"clock":"focus",294,15,68,26,fc,1,Sample?"18:20":FocusClock());
   Navigation(g);
  }
+ void SingleDial(Graphics g,int k){
+  Desktop.Card(g,17,57,352,181,CardRadius,Glass,Color.FromArgb(30,ink));
+  if(k<0){
+   Gauge(g,193,151,67,11,-1);
+   DrawField(g,"d0.missing",132,130,122,42,hint,1);
+   return;
+  }
+  double val=P(k);string id="d"+k+".";
+  DrawField(g,id+"name",84,58,218,24,ink,1,Period(k));
+  if(!Starlight)Gauge(g,193,155,67,11,val);
+  var style=cfg.Get(id+"left").Copy();
+  style.Size*=1.35f;
+  var rect=new RectangleF(136,118,114,48);
+  if(regions!=null)regions[id+"left"]=rect;
+  InkText(g,style,Compose(id+"left",Pct(val),Period(k),Pct(100-val)),rect,ink,1);
+  DrawField(g,id+"used",141,166,104,23,hint,1,Pct(100-val),Period(k),Pct(val));
+  DrawReset(g,k,id,71,202,244,29,secondary,1,false);
+ }
  void Dials(Graphics g){
+  int single=Single;
+  if(single!=-1){SingleDial(g,single);return;}
   for(int k=0;k<2;k++){
    int x=17+k*181,cx=x+85;double val=P(k);string id="d"+k+".";
    Desktop.Card(g,x,57,171,181,CardRadius,Glass,Color.FromArgb(30,ink));
-   DrawField(g,id+"name",x+6,64,159,27,ink,1,names[k]);
+   DrawField(g,id+"name",x+6,64,159,27,ink,1,Period(k));
    if(!Starlight)Gauge(g,cx,150,51,9,val);
-   DrawField(g,id+"left",cx-43,123,86,35,ink,1,Pct(val),names[k],val<0?"—":Pct(100-val));
+   DrawField(g,id+"left",cx-43,123,86,35,ink,1,Pct(val),Period(k),val<0?"—":Pct(100-val));
    if(val<0||Highlight==id+"missing")DrawField(g,id+"missing",cx-43,158,86,21,hint,1);
-   else DrawField(g,id+"used",cx-43,158,86,21,hint,1,Pct(100-val),names[k],Pct(val));
+   else DrawField(g,id+"used",cx-43,158,86,21,hint,1,Pct(100-val),Period(k),Pct(val));
    DrawReset(g,k,id,x+5,200,161,29,k==0?accent:secondary,1,false);
   }
  }
  void Rows(Graphics g){
+  int single=Single;
+  if(single==-2){SingleDial(g,single);return;}
   for(int k=0;k<2;k++){
-   int y=57+k*95;double val=P(k);string id="r"+k+".";
+   if(single>=0&&single!=k)continue;
+   int y=single>=0?104:57+k*95;double val=P(k);string id="r"+k+".";
    Desktop.Card(g,17,y,352,86,CardRadius,Glass,Color.FromArgb(30,ink));
-   DrawField(g,id+"name",32,y+5,94,30,ink,0,names[k]);
-   DrawField(g,id+"used",129,y+5,116,30,hint,0,val<0?"—":Pct(100-val),names[k],Pct(val));
-   DrawField(g,id+"left",249,y+3,104,32,ink,2,Pct(val),names[k],val<0?"—":Pct(100-val));
+   DrawField(g,id+"name",32,y+5,94,30,ink,0,Period(k));
+   DrawField(g,id+"used",129,y+5,116,30,hint,0,val<0?"—":Pct(100-val),Period(k),Pct(val));
+   DrawField(g,id+"left",249,y+3,104,32,ink,2,Pct(val),Period(k),val<0?"—":Pct(100-val));
    if(!Starlight)Bar(g,33,y+39,319,8,val,!Fresh);
    DrawReset(g,k,id,33,y+53,158,26,hint,0,true);
    var d=Fresh?Reading.Change(baseline,online,k):null;
@@ -188,7 +211,11 @@ partial class Meter {
   PlanBadge(g);Buddy(g);
   if(cache)PaintLayer(g);else Content(g);
   if(ShowLines)ScrollLines(g);
-  if(Starlight)for(int k=0;k<2;k++){
+  if(Starlight&&Single!=-1){
+   int single=Single;
+   if(single>=0&&cfg.Tab==0)Gauge(g,193,155,67,11,P(single));
+   if(single>=0&&cfg.Tab==1)Bar(g,33,140,319,14,P(single),!Fresh);
+  }else if(Starlight)for(int k=0;k<2;k++){
    if(cfg.Tab==0)Gauge(g,102+181*k,150,51,9,P(k));
    else if(cfg.Tab==1)Bar(g,33,93+95*k,319,14,P(k),!Fresh);
   }

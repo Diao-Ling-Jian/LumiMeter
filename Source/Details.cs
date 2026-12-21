@@ -111,7 +111,7 @@ partial class Meter {
    using(var font=new Font("Segoe UI",Pixels(15),FontStyle.Regular,GraphicsUnit.Pixel)){
     var inputs=new TextBox[2];
     for(int i=0;i<2;i++){
-     inputs[i]=new TextBox{Left=Pixels(241),Top=Pixels(58+42*i),Width=Pixels(136),BorderStyle=BorderStyle.None,BackColor=muted,ForeColor=ink,TextAlign=HorizontalAlignment.Center,Font=font,MaxLength=12,AccessibleName=names[i]+"剩余(%)"};
+     inputs[i]=new TextBox{Left=Pixels(241),Top=Pixels(58+42*i),Width=Pixels(136),BorderStyle=BorderStyle.None,BackColor=muted,ForeColor=ink,TextAlign=HorizontalAlignment.Center,Font=font,MaxLength=12,AccessibleName=defaults[i]+"剩余(%)"};
      f.Controls.Add(inputs[i]);
     }
     var ok=new Button{FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,BackColor=ink,AccessibleName="保存",Bounds=new Rectangle(Pixels(268),Pixels(210),Pixels(116),Pixels(38))};

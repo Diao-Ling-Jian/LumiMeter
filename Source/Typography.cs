@@ -138,7 +138,7 @@ static class Words {
   Add("alert.begin","专注开始标题","专注计时已开始",15,true);
   Add("alert.count","开始提示","{分钟}分钟后提醒你休息。",13);
   Add("alert.end","专注结束标题","专注完成",15,true);
-  Add("alert.change","专注消耗","本轮5小时额度下降{变化}个百分点",13);
+  Add("alert.change","专注消耗","本轮额度下降{变化}个百分点",13);
   Add("alert.rest","休息提醒","休息一下，活动活动肩颈",13);
  }
  public static string Expand(string id,Letter style,params string[] args){

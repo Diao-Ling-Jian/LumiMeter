@@ -27,7 +27,7 @@ partial class Meter {
   Item(modes,"正常",()=>{cfg.Mode=1;Apply();},cfg.Mode==1);
   Item(modes,"精彩",()=>{cfg.Mode=2;Apply();},cfg.Mode==2);
   for(int j=0;j<3;j++){
-   int k=j;string label=k==2?"剩余比例较少的一项":names[k]+"额度";
+   int k=j;if(k<2&&Single!=-1&&Single!=k)continue;string label=k==2?"剩余比例较少的一项":Period(k)+"额度";
    Item(simple,label,()=>{cfg.Period=k;cfg.Mode=0;Apply();},cfg.Period==k);
   }
   var palette=Item(m,"配色");
@@ -82,7 +82,7 @@ partial class Meter {
   var data=Item(m,"数据").DropDownItems;
   var normalPeriod=Item(data,"单仪表盘周期").DropDownItems;
   for(int j=0;j<3;j++){
-   int k=j;Item(normalPeriod,k==2?"剩余比例较少的一项":names[k]+"额度",()=>{cfg.NormalPeriod=k;Apply();},cfg.NormalPeriod==k);
+   int k=j;if(k<2&&Single!=-1&&Single!=k)continue;Item(normalPeriod,k==2?"剩余比例较少的一项":Period(k)+"额度",()=>{cfg.NormalPeriod=k;Apply();},cfg.NormalPeriod==k);
   }
   Item(data,"官方在线查询",()=>{cfg.Online=!cfg.Online;ClearData();Save();},cfg.Online);
   var refresh=Item(m,"刷新").DropDownItems;

@@ -9,11 +9,12 @@ using Map = System.Collections.Generic.Dictionary<string, object>;
 namespace LumiMeter {
 enum Origin { Account, Local, Hand }
 sealed class Limit {
+ public int Minutes;
  public double Left;
  public DateTime? Reset;
  public bool Valid {get{return Left>=0 && Left<=100 && (!Reset.HasValue || Reset.Value>DateTime.UtcNow);}}
  public bool SameWindow(Limit other){
-  return other!=null&&Reset.HasValue&&other.Reset.HasValue&&Math.Abs((Reset.Value-other.Reset.Value).TotalSeconds)<90;
+  return other!=null&&Minutes==other.Minutes&&Reset.HasValue&&other.Reset.HasValue&&Math.Abs((Reset.Value-other.Reset.Value).TotalSeconds)<90;
  }
 }
 sealed class Reading {
@@ -23,6 +24,8 @@ sealed class Reading {
  public string Plan="";
  public double P(int k){var w=Slot[k];return w!=null&&w.Valid?w.Left:-1;}
  public int Choose(int pref){
+  if(P(0)<0&&P(1)>=0)return 1;
+  if(P(1)<0&&P(0)>=0)return 0;
   if(pref<2)return pref;
   return P(0)<0&&P(1)>=0 || P(1)>=0&&P(1)<P(0)?1:0;
  }
@@ -51,7 +54,16 @@ static class Decode {
   Map all=Obj(result,"rateLimitsByLimitId"),single=Obj(result,"rateLimits");
   Map bucket=Obj(all,"codex");
   if(bucket==null && (all==null||all.Count==0||Str(single,"limitId")=="codex"))bucket=single;
-  return Bucket(bucket,Origin.Account,DateTime.UtcNow);
+  var reading=Bucket(bucket,Origin.Account,DateTime.UtcNow);
+  if(reading!=null&&reading.Plan!="")return reading;
+  string id=Str(single,"limitId");
+  string fallback=id==""||id=="codex"?Str(single,"planType"):"";
+  if(fallback=="")fallback=Str(result,"planType");
+  if(fallback=="")return reading;
+  var planOnly=Bucket(new Map{{"planType",fallback}},Origin.Account,DateTime.UtcNow);
+  if(reading==null)return planOnly;
+  if(planOnly!=null)reading.Plan=planOnly.Plan;
+  return reading;
  }
  static Reading Bucket(Map b, Origin src,DateTime at){
   bool log=src==Origin.Local;
@@ -60,15 +72,22 @@ static class Decode {
   var r=new Reading{At=at,Source=src};
   string plan=Str(b,log?"plan_type":"planType").ToLowerInvariant();
   if(new[]{"plus","pro","free","business","go","enterprise","edu","team"}.Contains(plan))r.Plan=plan.ToUpperInvariant();
+  var windows=new List<Limit>();
   foreach(string key in new[]{"primary","secondary"}){
    var w=Obj(b,key);double? mins=Num(w,log?"window_minutes":"windowDurationMins");
    double? used=Num(w,log?"used_percent":"usedPercent"),reset=Num(w,log?"resets_at":"resetsAt");
-   if((mins!=300&&mins!=10080)||!used.HasValue||used>100)continue;
+   if(!mins.HasValue||mins<1||mins>int.MaxValue||mins.Value%1!=0||!used.HasValue||used>100)continue;
    if(reset>253402300799d)continue;
-   r.Slot[mins==300?0:1]=new Limit{Left=Math.Round(100-used.Value,2),
+   int duration=(int)mins.Value;
+   if(windows.Any(item=>item.Minutes==duration))continue;
+   var limit=new Limit{Minutes=duration,Left=Math.Round(100-used.Value,2),
     Reset=reset.HasValue?DateTimeOffset.FromUnixTimeSeconds((long)reset).UtcDateTime:(DateTime?)null};
+   if(limit.Valid)windows.Add(limit);
   }
-  return r.Slot.All(w=>w==null)?null:r;
+  // Preserve the weekly slot for weekly-only accounts.
+  int slot=windows.Count==1&&windows[0].Minutes==10080?1:0;
+  foreach(var window in windows.OrderBy(item=>item.Minutes))r.Slot[slot++]=window;
+  return windows.Count==0&&r.Plan==""?null:r;
  }
  public static Activity Usage(Map result){
   var s=Obj(result,"summary");var a=new Activity{Streak=Num(s,"currentStreakDays"),Longest=Num(s,"longestStreakDays"),
@@ -129,8 +148,8 @@ static class Logs {
    }
   }
   if(best!=null)for(int k=0;k<2;k++)
-   if(best.Slot[k]!=null&&!best.Slot[k].Reset.HasValue&&best.At.AddMinutes(k==0?300:10080)<=DateTime.UtcNow)best.Slot[k]=null;
-  return best!=null&&best.Slot.Any(x=>x!=null&&x.Valid)?best:null;
+   if(best.Slot[k]!=null&&!best.Slot[k].Reset.HasValue&&(DateTime.UtcNow-best.At).TotalMinutes>=best.Slot[k].Minutes)best.Slot[k]=null;
+  return best!=null&&(best.Slot.Any(x=>x!=null&&x.Valid)||best.Plan!=""&&(DateTime.UtcNow-best.At).TotalMinutes<5)?best:null;
  }
 }
 }

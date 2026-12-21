@@ -6,12 +6,14 @@ namespace LumiMeter {
 partial class Meter {
  Color PlanInk {get{
   var plan=Current==null?"":Current.Plan;
+  if(plan=="FREE")return Pale?Hex(0x42454B):Hex(0xF1F1F2);
   return plan=="PRO"?Hex(0x492a02):plan=="PLUS"?Hex(0x233047):ink;
  }}
  // Draw the light beneath the cached type so the moving highlight never hides text.
  void PlanBadge(Graphics g){
   string plan=Current==null?"":Current.Plan;
   if(String.IsNullOrEmpty(plan))return;
+  if(plan=="FREE"){Box(g,142,17,64,22,11,Pale?Hex(0xE1E2E5):Hex(0x404146));return;}
   bool gold=plan=="PRO";
   if(!gold&&plan!="PLUS"){Box(g,142,17,64,22,11,muted);return;}
   var rect=new RectangleF(142,17,64,22);

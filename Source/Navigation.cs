@@ -74,15 +74,18 @@ partial class Meter {
   Navigation(g);
  }
  void CompactRows(Graphics g){
+  int single=Single;
+  if(single==-2){DrawField(g,"n.missing",12,70,167,42,hint,1);return;}
   for(int i=0;i<2;i++){
-   int y=12+84*i;var id="small"+i+".";double v=P(i);
-   DrawField(g,id+"name",16,y,86,29,ink,0,names[i]);
-   DrawField(g,id+"left",103,y,74,29,ink,2,Pct(v),names[i],v<0?"—":Pct(100-v));
+   if(single>=0&&single!=i)continue;
+   int y=single>=0?54:12+84*i;var id="small"+i+".";double v=P(i);
+   DrawField(g,id+"name",16,y,86,29,ink,0,Period(i));
+   DrawField(g,id+"left",103,y,74,29,ink,2,Pct(v),Period(i),v<0?"—":Pct(100-v));
    if(Starlight)Bar(g,17,y+32,158,13,v,!Fresh);
    else Bar(g,17,y+34,158,8,v,!Fresh);
    DrawReset(g,i,id,16,y+49,160,22,hint,0,false);
   }
-  Line(g,17,92,175,92,rail);
+  if(single==-1)Line(g,17,92,175,92,rail);
  }
  void CompactHistory(Graphics g){
   DrawField(g,"mini.title",16,10,161,26,ink,0);

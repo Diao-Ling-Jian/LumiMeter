@@ -109,7 +109,50 @@ static class Smoke {
    item.PerformClick();Check(item.Text==s.AnimationFps+" FPS"&&Get<FramePump>(m,"flow").Rate==s.AnimationFps,"rate");
   }
  }
+ static Reading Free(int minutes,int used){
+  var payload=new{rateLimits=new{limitId="codex",planType="free",primary=new{windowDurationMins=minutes,usedPercent=used}}};
+  return Decode.Account(Decode.Json(new JavaScriptSerializer().Serialize(payload)));
+ }
+ static void FreeScenes(){
+  var s=new Settings{Mode=2,Theme=0};
+  using(var m=Meter.Example(s)){
+   try{
+    m.sampleHour=21;m.scale=1.5f;m.previewTime=0;
+    foreach(int minutes in new[]{15,60,300,1440,10080,43200,43201}){
+     var r=Free(minutes,28);m.online=r;
+     int k=minutes==10080?1:0;
+     Check(r.Plan=="FREE"&&r.P(k)==72&&r.Slot[k].Minutes==minutes&&r.Choose(1-k)==k,"single "+minutes);
+    }
+    Check(Free(43200,100).P(0)==0,"real zero");
+    var missing=Decode.Account(Decode.Json(@"{""rateLimits"":{""limitId"":""codex"",""planType"":""free""}}"));
+    Check(missing.Plan=="FREE"&&missing.P(0)<0&&missing.P(1)<0,"free plan only");
+    var split=Decode.Account(Decode.Json(@"{""rateLimits"":{""planType"":""free""},""rateLimitsByLimitId"":{""codex"":{""secondary"":{""windowDurationMins"":43200,""usedPercent"":25}}}}"));
+    Check(split.Plan=="FREE"&&split.P(0)==75,"separate plan and quota");
+    Check(Free(0,10).Plan=="FREE"&&Free(30,101).P(0)<0,"invalid readings preserve plan");
+    var mixed=Decode.Account(Decode.Json(@"{""rateLimits"":{""planType"":""free"",""primary"":{""windowDurationMins"":43200,""usedPercent"":60},""secondary"":{""windowDurationMins"":60,""usedPercent"":10}}}"));
+    Check(mixed.P(0)==90&&mixed.P(1)==40,"different periods");
+    m.online=missing;m.LayoutCard();Save(m,"free-empty");
+    m.online=Free(43200,28);m.online.Slot[0].Reset=DateTime.UtcNow.AddDays(18).AddHours(5);
+    m.LayoutCard();Save(m,"free-month");
+    foreach(int theme in new[]{0,1,2,3}){
+     s.Theme=theme;m.LayoutCard();m.regions.Clear();m.previewTime=0;
+     using(var a=Capture(m)){
+      Check(m.regions["d0.left"].Left+m.regions["d0.left"].Width/2==193&&!m.regions.ContainsKey("d1.left"),"centered");
+      m.previewTime=1.5;
+      using(var b=Capture(m)){
+       bool stable=true;
+       for(int y=31;y<54;y++)for(int x=226;x<296;x++)if(a.GetPixel(x,y)!=b.GetPixel(x,y))stable=false;
+       Check(stable,"static badge");
+      }
+     }
+    }
+    s.Theme=0;s.Tab=1;m.LayoutCard();Save(m,"free-list");
+    s.Tab=2;m.LayoutCard();Save(m,"free-history");
+   }finally{m.Stop();}
+  }
+ }
  static void Scenes(){
+  FreeScenes();
   Check(Meter.SplitLines(" 甲｜乙 | |丙").SequenceEqual(new[]{"甲","乙","丙"})&&Meter.SplitLines(" ｜ ").Length==0,"custom phrases");
   var prior=Meter.SunPosition(330);
   for(int minute=331;minute<=1080;minute++){

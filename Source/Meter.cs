@@ -33,7 +33,27 @@ partial class Meter:Form {
  internal float scale=1;
  Point? down;Point origin;
  bool moving,deskDrop;
- static readonly string[] names={"5小时","每周"};
+ static readonly string[] defaults={"5小时","每周"};
+ static string Period(Reading r,int k){
+  var limit=r==null?null:r.Slot[k];
+  if(limit==null||limit.Minutes==0)return defaults[k];
+  int n=limit.Minutes;
+  if(n==10080)return "每周";
+  if(n%1440==0)return n/1440+"天";
+  if(n%60==0)return n/60+"小时";
+  return n+"分钟";
+ }
+ string Period(int k){return Period(Current,k);}
+ // -1 means two visible rows. -2 is a known plan without any usable window.
+ int Single{
+  get{
+   var current=Current;
+   if(current==null)return -1;
+   bool a=current.P(0)>=0,b=current.P(1)>=0;
+   if(a!=b)return a?0:1;
+   return !a&&current.Plan!=""?-2:-1;
+  }
+ }
  internal Reading Current {get{return hand??(cfg.Online?online:null)??(cfg.Local?log:null);}}
  internal double P(int k){return Current==null?-1:Current.P(k);}
  int Chosen {get{return Current==null?0:Current.Choose(cfg.Mode==1?cfg.NormalPeriod:cfg.Mode==0?cfg.Period:2);}}
@@ -238,11 +258,11 @@ partial class Meter:Form {
   List<NoticeLine> alert=new List<NoticeLine>();
   if(continuous){
    for(int k=0;k<2;k++){
-    if(r.P(k)<0||online.Slot[k]==null)continue;
+    if(r.P(k)<0||online.Slot[k]==null||online.Slot[k].Minutes!=r.Slot[k].Minutes)continue;
     if(online.Slot[k].SameWindow(r.Slot[k])){
-     if(cfg.Alert>0&&online.P(k)>cfg.Alert&&r.P(k)<=cfg.Alert)alert.Add(new NoticeLine("alert.low",names[k],Pct(r.P(k))));
+     if(cfg.Alert>0&&online.P(k)>cfg.Alert&&r.P(k)<=cfg.Alert)alert.Add(new NoticeLine("alert.low",Period(r,k),Pct(r.P(k))));
     }else if(cfg.ResetNotice&&online.Slot[k].Reset.HasValue&&r.Slot[k].Reset.HasValue&&
-             online.Slot[k].Reset.Value<=now.AddMinutes(1)&&r.Slot[k].Reset>online.Slot[k].Reset)alert.Add(new NoticeLine("alert.reset",names[k]));
+             online.Slot[k].Reset.Value<=now.AddMinutes(1)&&r.Slot[k].Reset>online.Slot[k].Reset)alert.Add(new NoticeLine("alert.reset",Period(r,k)));
    }
   }else{baseline=null;focusBase=null;activity=null;nextUsage=DateTime.MinValue;}
   // Track each window independently. Do not mutate the Reading used for focus.
@@ -276,7 +296,7 @@ partial class Meter:Form {
   DisplayNotice("alert.begin",new NoticeLine("alert.count",mins.ToString()));InvalidateContent();
  }
  void FinishFocus(){
-  focusEnd=DateTime.MinValue;var delta=Fresh?Reading.Change(focusBase,online,0):null;
+  focusEnd=DateTime.MinValue;int k=Single>=0?Single:0;var delta=Fresh?Reading.Change(focusBase,online,k):null;
   var detail=delta.HasValue?new NoticeLine("alert.change",Fmt(delta.Value)):new NoticeLine("alert.rest");
   sessionNote=Compose(detail.Key,detail.Args);
   DisplayNotice("alert.end",detail);focusBase=null;InvalidateContent();
