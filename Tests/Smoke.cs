@@ -254,6 +254,9 @@ static class Smoke {
  }
  // A local protocol fixture. No real server, settings or account are touched.
  static int Simulator(){
+  // Redirected .NET Framework stdin can include a BOM on UTF-8 consoles.
+  Console.SetIn(new StreamReader(Console.OpenStandardInput(),Encoding.UTF8,true));
+  Console.SetOut(new StreamWriter(Console.OpenStandardOutput(),new UTF8Encoding(false)){AutoFlush=true});
   var js=new JavaScriptSerializer();
   string line;
   while((line=Console.ReadLine())!=null){
