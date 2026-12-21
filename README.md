@@ -2,10 +2,25 @@
 
 全新的Windows桌面套餐余量浮窗　 **LumiMeter**  来啦！不用再盯着桌面端左下角可怜的小标记，现在跟随LumiMeter，一手玩转Codex吧！
 
-| 仪表盘 | 列表 | 足迹 |  
-|---|---|---|
-|<img width="892" height="584" alt="图片" src="https://github.com/user-attachments/assets/611f046d-175d-4b53-92ba-62dbdeb785b0" />|<img width="892" height="584" alt="图片" src="https://github.com/user-attachments/assets/2dbe2382-4351-426a-a2e3-bb567acaa9d3" />|<img width="892" height="584" alt="图片" src="https://github.com/user-attachments/assets/f49ed04c-427e-4390-8f2d-9f65ae5627bb" />|
+---
 
+## 1.2更新内容
+
+
+
+修复**套餐标识丢失**的错误，现在即使没有有效额度，也可以保留FREE徽章；
+
+支持**动态识别额度周期**，现在支持 30 天、每周、5 小时及其他有效周期；
+
+现在单额度自动切换为居中的大仪表盘，双额度则保留原布局。
+
+
+
+---
+
+| 仪表盘                                                                                                                             | 列表                                                                                                                              | 足迹                                                                                                                              |
+| ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| <img width="892" height="584" alt="图片" src="https://github.com/user-attachments/assets/611f046d-175d-4b53-92ba-62dbdeb785b0" /> | <img width="892" height="584" alt="图片" src="https://github.com/user-attachments/assets/2dbe2382-4351-426a-a2e3-bb567acaa9d3" /> | <img width="892" height="584" alt="图片" src="https://github.com/user-attachments/assets/f49ed04c-427e-4390-8f2d-9f65ae5627bb" /> |
 
 ## 亮点
 
@@ -18,7 +33,7 @@
 <img width="268" height="730" alt="图片" src="https://github.com/user-attachments/assets/1227c28d-e131-4447-8787-01e2cf54cd08" />
 
 ### 超自由：三种模式、四种配色、自定义文字与声音
-   
+
 - 配色：经典、轻松、星光，以及一款隐藏配色
 
 - 每次完成任务时都会发出提示音，默认为MC升级音效。选择「提示音」→「音量」，可调节音量、试听和导入喜欢的音效。
@@ -41,28 +56,26 @@
 
 <img width="660" height="162" alt="图片" src="https://github.com/user-attachments/assets/f5e7df33-9a39-4e5e-91ff-0903e28e1cc5" />
 
-
 ## 快速使用
 
 1. 从仓库的 Releases 获取 Windows x64 压缩包，校验 SHA-256 并解压到准备长期使用的位置；也可使用下方命令自行编译。
 2. 如果旧版还在托盘中，先正常退出。双击 LumiMeter.exe，再切到 ChatGPT。首次正常运行默认开启「登录待命」，可在托盘设置菜单关闭。
 3. 在设置中选择模式和配色，或打开「连接详情」。如果数据不可用，核对已登录的官方 Codex 组件与工作区。可手动填入百分比用于临时显示，选择「刷新 → 立即刷新」恢复自动查询。
 
-
 ## 本地构建
 
 在 Windows x64 上从仓库根目录运行 PowerShell。使用 .NET Framework 自带的 C# 编译器，无需 NuGet 包。构建不会启动正式程序。
 
-~~~powershell
+```powershell
 .\build.ps1 -Test
 .\build.ps1 -Package
-~~~
+```
 
 程序、测试工具、发行包和 SHA-256 文件在 build 目录下。交互式桌面可额外运行下列命令，检查菜单与动画并用示例数据更新截图。
 
-~~~powershell
+```powershell
 .\build.ps1 -Screenshots
-~~~
+```
 
 ## 隐私与声明
 
