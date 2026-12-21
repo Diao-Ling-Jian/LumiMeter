@@ -1,6 +1,6 @@
 # LumiMeter
 
-**Windows 桌面套餐余量浮窗**　·　1.0　·　Windows 10 / 11 x64　·　.NET Framework 4.8
+**Windows 桌面套餐余量浮窗**　NET Framework 4.8
 
 LumiMeter 跟随 ChatGPT 或 Codex 前台窗口，显示当前 Codex 账号返回的 5 小时和每周余量、重置时间及可用的活动统计。拖动浮窗可贴边吸附，切走时自动隐藏。
 
