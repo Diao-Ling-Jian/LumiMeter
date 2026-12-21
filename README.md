@@ -1,6 +1,6 @@
 # LumiMeter
 
-全新的Windows桌面套餐余量浮窗　 **LumiMeter**  来啦！不用再盯着桌面端左下角可怜的小标记，现在跟随LumiMeter，一手玩转Codex吧！
+全新的Windows桌面套餐余量浮窗**LumiMeter**来啦！不用再盯着桌面端左下角可怜的小标记，现在跟随LumiMeter，一手玩转Codex吧！
 
 | 仪表盘 | 列表 | 足迹 |  
 |---|---|---|
