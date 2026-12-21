@@ -44,8 +44,8 @@ partial class Meter {
   squash=target+offset;
   speed=omega*e*(b*c-a*s)-decay*offset;
  }
- SoundPlayer duck;
- int duckLevel=-1;
+ SoundPlayer voice;
+ int voiceLevel=-1;
  bool OverBuddy(Point point){return cfg.Mode==2&&Portrait.Contains(point.X/scale,point.Y/scale);}
  void Buddy(Graphics g){
   var state=g.Save();
@@ -58,16 +58,16 @@ partial class Meter {
   buddyDown=true;Cursor=Cursors.Default;Capture=true;Invalidate();
   if(cfg.SoundVolume==0)return;
   try{
-   if(duck==null||duckLevel!=cfg.SoundVolume){
-    if(duck!=null)duck.Dispose();
-    using(var input=new BinaryReader(typeof(Meter).Assembly.GetManifestResourceStream("Duck.wav"))){
+   if(voice==null||voiceLevel!=cfg.SoundVolume){
+    if(voice!=null)voice.Dispose();
+    using(var input=new BinaryReader(typeof(Meter).Assembly.GetManifestResourceStream("Lumi.wav"))){
      var bytes=input.ReadBytes((int)input.BaseStream.Length);
-     duck=new SoundPlayer(new MemoryStream(CompletionWatch.Scale(bytes,cfg.SoundVolume),false));
-     duckLevel=cfg.SoundVolume;
+     voice=new SoundPlayer(new MemoryStream(CompletionWatch.Scale(bytes,cfg.SoundVolume),false));
+     voiceLevel=cfg.SoundVolume;
     }
    }
-   if(!Sample)duck.Play();
-  }catch(Exception){if(duck!=null)duck.Dispose();duck=null;}
+   if(!Sample)voice.Play();
+  }catch(Exception){if(voice!=null)voice.Dispose();voice=null;}
  }
  void ReleaseBuddy(){
   if(!buddyDown)return;
@@ -79,7 +79,7 @@ partial class Meter {
  internal static string[] SplitLines(string s){
   return s.Split('|','｜','\r','\n').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
  }
- bool ShowLines{get{return Fresh&&Highlight!="sync"&&!(cfg.Tab==2&&activity!=null);}}
+ bool ShowLines{get{return Fresh&&Highlight!="sync";}}
  void ScrollLines(Graphics g){
   var box=new RectangleF(198,246,168,36);
   if(regions!=null)regions["phrases"]=box;

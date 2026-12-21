@@ -18,8 +18,8 @@ using System.Globalization;
 namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
- // Default release increment is 0.0.1 unless another version is requested.
- internal const string Version="1.0";
+ // Default release increment is 0.1 unless another version is requested.
+ internal const string Version="1.1";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {

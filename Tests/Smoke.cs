@@ -111,6 +111,13 @@ static class Smoke {
  }
  static void Scenes(){
   Check(Meter.SplitLines(" 甲｜乙 | |丙").SequenceEqual(new[]{"甲","乙","丙"})&&Meter.SplitLines(" ｜ ").Length==0,"custom phrases");
+  var prior=Meter.SunPosition(330);
+  for(int minute=331;minute<=1080;minute++){
+   var point=Meter.SunPosition(minute);
+   if(point.X<=prior.X||(minute<=720?point.Y>prior.Y:point.Y<prior.Y))throw new Exception("solar trajectory "+minute+" "+prior+" -> "+point);
+   prior=point;
+  }
+  Check(Meter.SunPosition(720).X==Meter.CW/2&&Meter.SunPosition(720).Y==4,"solar noon");
   var s=new Settings{Mode=2,Theme=1};
   using(var m=Meter.Example(s)){
    try{
@@ -144,6 +151,8 @@ static class Smoke {
       }
      }
     }
+    s.Theme=1;s.Tab=0;
+    foreach(int hour in new[]{8,12,17}){m.sampleHour=hour;m.LayoutCard();Save(m,"sun-"+hour);}
     for(int i=0;i<4;i++){
      m.online.Plan=i==0||i==3?"PRO":"PLUS";s.Theme=i;s.Tab=i==2?2:i==3?1:0;m.sampleHour=i==1||i==2?10:21;m.LayoutCard();
      Save(m,new[]{"night","classic","pine","starlight"}[i]);
@@ -167,7 +176,10 @@ static class Smoke {
      Check(designer.Work.Get("phrases").Pattern=="第一句｜第二句","editable lines");
      var example=designer.Example;
      example.scale=1;example.LayoutCard();example.previewTime=0;
+     designer.Work.Tab=2;example.regions.Clear();
      using(var first=Capture(example)){
+      Check(example.regions.ContainsKey("phrases")&&example.regions.ContainsKey("syncday")&&
+       !example.regions["phrases"].IntersectsWith(example.regions["syncday"]),"history footer");
       example.previewTime=5;
       using(var second=Capture(example)){
        int diff=0;
@@ -202,7 +214,13 @@ static class Smoke {
      using(var icon=Meter.MakeIcon())using(var b=icon.ToBitmap())b.Save(Path.Combine(output,"tray.png"));
      var face=new MouseEventArgs(MouseButtons.Left,1,31,24,0);
      Run(m,"Press",m,face);
-     Check(Get<bool>(m,"buddyDown")&&Get<System.Media.SoundPlayer>(m,"duck")!=null,"press loads duck");
+     Check(Get<bool>(m,"buddyDown")&&Get<System.Media.SoundPlayer>(m,"voice")!=null,"press loads voice");
+     using(var embedded=typeof(Meter).Assembly.GetManifestResourceStream("Lumi.wav"))
+     using(var wav=new BinaryReader(embedded)){
+      var expected=CompletionWatch.Scale(wav.ReadBytes((int)embedded.Length),s.SoundVolume);
+      var player=Get<System.Media.SoundPlayer>(m,"voice");
+      Check(((MemoryStream)player.Stream).ToArray().SequenceEqual(expected),"embedded press audio");
+     }
      Run(m,"Release",m,face);
      Check(!Get<bool>(m,"buddyDown")&&!m.Capture,"portrait release");
      double start=Get<Stopwatch>(m,"clock").Elapsed.TotalSeconds;
@@ -312,6 +330,12 @@ static class Smoke {
      menu.Close();
     }
     m.Show();Check(pump.Enabled,"resume");
+    Set(m,"moving",true);
+    int before=count;sw.Restart();
+    while(sw.ElapsedMilliseconds<350){Application.DoEvents();Thread.Sleep(1);}
+    Check(count-before>2,"paint during drag");
+    Console.WriteLine("Paints while moving: "+(count-before));
+    Set(m,"moving",false);
     typeof(Meter).GetProperty("modal",flags).SetValue(m,true,null);
     Check(!pump.Enabled,"no modal background rendering");
     typeof(Meter).GetProperty("modal",flags).SetValue(m,false,null);
@@ -351,5 +375,3 @@ static class Smoke {
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }
-
-

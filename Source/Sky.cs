@@ -6,7 +6,9 @@ namespace LumiMeter {
 partial class Meter {
  internal int? sampleHour=null;
  internal int sampleMinute=0;
- internal static bool Day(int h,int m=0){return h*60+m>=330&&h<18;}
+ internal const int Sunrise=330,Noon=720,Sunset=1080;
+ internal static bool Day(int h,int m=0){return IsDay(h*60+m);}
+ static bool IsDay(double minute){return minute>=Sunrise&&minute<Sunset;}
  bool Daytime{get{var now=DateTime.Now;return Day(sampleHour??now.Hour,sampleHour.HasValue?sampleMinute:now.Minute);}}
  int activeTheme;
  int EffectiveTheme{get{return cfg.Theme==0&&Daytime?1:cfg.Theme;}}
@@ -44,51 +46,58 @@ partial class Meter {
  void Sky(Graphics g,bool cache){
   cacheLights=cache;
   double sec=previewTime??clock.Elapsed.TotalSeconds;
-  if(Daytime)Sun(g,sec);
+  double minute=sampleHour.HasValue?sampleHour.Value*60+sampleMinute:DateTime.Now.TimeOfDay.TotalMinutes;
+  if(IsDay(minute))Sun(g,sec,SunPosition(minute));
   else {Shower(g,sec);if(activeTheme==0)Moon(g,239,26,9);}
 
  }
- void Shafts(Graphics g,double t,float x){
+ // Local civil time. East is on the left and west on the right.
+ internal static PointF SunPosition(double minute){
+  double p=(minute-Noon)/(minute<=Noon?Noon-Sunrise:Sunset-Noon);
+  p=Math.Max(-1,Math.Min(1,p));
+  return new PointF(CW*.5f+(float)p*(CW*.5f-6),4+32*(float)Math.Pow(p,4));
+ }
+ void Shafts(Graphics g,double t,PointF sun){
   var gold=activeTheme==3?Hex(0xb99aff):Pale?Hex(0xffaf2c):Hex(0xffcc71);
   using(var wash=new LinearGradientBrush(new Rectangle(0,0,CW,CH),Color.FromArgb(Pale?32:25,gold),Color.FromArgb(0,gold),90f))g.FillRectangle(wash,0,0,CW,CH);
 
-  // Feathered shafts fan out from above the window. Each has its own oscillation.
+  // Morning light points right, midday light falls vertically, evening light points left.
+  float tilt=(CW*.5f-sun.X)/(CH-sun.Y);
   for(int i=0;i<10;i++){
-   double a=(i-5.7)*.175+.043*Math.Sin(t*.42+1.83*i);
-   float dx=(float)Math.Tan(a);
+   float dx=tilt+(i-4.5f)*.201f;
    float width=6+(i*13)%22;
-   float top=x+dx*38, end=x+dx*442;
+   float top=sun.X, end=sun.X+dx*(CH-sun.Y);
    float reach=width*3.6f;
    var edge=Color.FromArgb(0,gold);
    var center=Color.FromArgb((int)((Pale?39:29)*(1+.43*Math.Sin(i*3.1+t*.73))),Pale?gold:Hex(0xffe1a9));
    using(var ray=new LinearGradientBrush(new Rectangle(0,-2,CW,CH+4),Color.FromArgb(center.A/2,center),edge,90f)){
     for(int n=1;n<=2;n++){
      float w=width*n/4,r=reach*n/2;
-     g.FillPolygon(ray,new[]{new PointF(top-w,0),new PointF(top+w,0),new PointF(end+r,CH),new PointF(end-r,CH)});
+     g.FillPolygon(ray,new[]{new PointF(top-w,sun.Y),new PointF(top+w,sun.Y),new PointF(end+r,CH),new PointF(end-r,CH)});
     }
    }
   }
  }
  Bitmap sunField;
- void Sun(Graphics g,double t){
-  float x=236+(float)Math.Sin(t*.25)*10;
+ void Sun(Graphics g,double t,PointF sun){
+  float x=sun.X,y=sun.Y;
   // The broad sunbeams only need one logical sample per pixel.
   // Keep the moving sun and dust at native resolution.
   if(cacheLights&&scale>1){
    if(sunField==null)sunField=new Bitmap(CW,CH,System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
    using(var rays=Graphics.FromImage(sunField)){
     rays.Clear(bg);rays.SmoothingMode=SmoothingMode.AntiAlias;
-    Shafts(rays,t,x);
+    Shafts(rays,t,sun);
    }
    var state=g.Save();
    g.CompositingMode=CompositingMode.SourceCopy;
    g.InterpolationMode=InterpolationMode.NearestNeighbor;g.PixelOffsetMode=PixelOffsetMode.Half;
    g.DrawImage(sunField,new Rectangle(0,0,CW,CH));
    g.Restore(state);
-  }else Shafts(g,t,x);
-  Glow(g,2,x,-12,116,Color.FromArgb(Pale?137:107,activeTheme==3?Hex(0xb99aff):Pale?Hex(0xffaf2c):Hex(0xffcc71)));
-  Halo(g,x,1,33,Color.FromArgb(200,255,244,171));
-  Dot(g,x,0,9,Hex(0xfff8db));
+  }else Shafts(g,t,sun);
+  Glow(g,2,x,y,116,Color.FromArgb(Pale?137:107,activeTheme==3?Hex(0xb99aff):Pale?Hex(0xffaf2c):Hex(0xffcc71)));
+  Halo(g,x,y,33,Color.FromArgb(200,255,244,171));
+  Dot(g,x,y,8,Hex(0xfff8db));
   for(int i=0;i<39;i++){
    float v=(float)((i*.61803399+t*(.030+i%5*.006))%1);
    double phase=i*1.73+t*.85;

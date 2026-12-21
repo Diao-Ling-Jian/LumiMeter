@@ -56,7 +56,7 @@ partial class Meter:Form {
   pipe=new AccountPipe(Post,Success,a=>{activity=a;activityFailure="";nextUsage=DateTime.UtcNow.AddMinutes(10);InvalidateContent();},
    Error,s=>{activityFailure=s;nextUsage=DateTime.UtcNow.AddMinutes(3);InvalidateContent();});
   flow=new FramePump(this,cfg.AnimationFps);
-  flow.Tick+=(s,e)=>{if(!finished&&Visible&&!moving&&!modal)Refresh();};
+  flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal)Refresh();};
   VisibleChanged+=(s,e)=>UpdateFlow();
   tick.Interval=260;tick.Tick+=(s,e)=>Step();
   Desktop.Curve(menu,DesktopMenu.Radius(Font));

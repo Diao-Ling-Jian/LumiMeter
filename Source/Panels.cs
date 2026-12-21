@@ -133,9 +133,11 @@ partial class Meter {
  void Footer(Graphics g){
   Dot(g,25,265,3.5f,Fresh?(Pale?Hex(0x109675):Hex(0x59d9a8)):warn);
   string time=Current==null?"":Current.At.ToLocalTime().ToString(Current.At.ToLocalTime().Date==DateTime.Today?"HH:mm:ss":"MM/dd HH:mm");
-  DrawField(g,"source",36,246,160,36,hint,0,Sample?"示例数据":Source,Sample?"10:18:36":time);
-  if(cfg.Tab==2&&activity!=null&&Fresh)DrawField(g,"syncday",198,246,168,36,hint,2,Sample?"10:18":activity.At.ToLocalTime().ToString("HH:mm"));
-  else if(!ShowLines)DrawField(g,"sync",198,246,168,36,warn,2,hand!=null?"已暂停自动查询":!cfg.Online?"在线已关":failure!=""?failure:pipe.Waiting?"连接中…":"等待更新");
+
+  if(cfg.Tab==2&&activity!=null&&Fresh)
+   DrawField(g,"syncday",36,246,160,36,hint,0,Sample?"10:18":activity.At.ToLocalTime().ToString("HH:mm"));
+  else DrawField(g,"source",36,246,160,36,hint,0,Sample?"示例数据":Source,Sample?"10:18:36":time);
+  if(!ShowLines)DrawField(g,"sync",198,246,168,36,warn,2,hand!=null?"已暂停自动查询":!cfg.Online?"在线已关":failure!=""?failure:pipe.Waiting?"连接中…":"等待更新");
  }
  // Compose labels and panels once per clock second or on a data, layout or input change.
  // The background and any moving gauge/bar are rendered directly every frame.
@@ -150,7 +152,7 @@ partial class Meter {
   layerSecond=-1;
  }
  protected override void Dispose(bool disposing){
-  if(disposing){ReleaseLayer();if(duck!=null)duck.Dispose();}
+  if(disposing){ReleaseLayer();if(voice!=null)voice.Dispose();}
   base.Dispose(disposing);
  }
  void Outline(Graphics g,int w,int h,int radius){

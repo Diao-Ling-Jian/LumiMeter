@@ -9,7 +9,7 @@ try {
     $sources = @(Get-ChildItem -Path Source -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
     $options = @('/nologo','/codepage:65001','/platform:x64','/optimize+','/warn:4','/warnaserror+','/r:System.Web.Extensions.dll')
     $wpf=Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\WPF'
-    $options += @("/r:$wpf\UIAutomationClient.dll","/r:$wpf\UIAutomationTypes.dll","/r:$wpf\WindowsBase.dll",'/resource:levelup.wav,levelup.wav','/resource:Source/Buddy.png,Buddy.png','/resource:Source/Duck.wav,Duck.wav')
+    $options += @("/r:$wpf\UIAutomationClient.dll","/r:$wpf\UIAutomationTypes.dll","/r:$wpf\WindowsBase.dll",'/resource:levelup.wav,levelup.wav','/resource:Source/Buddy.png,Buddy.png','/resource:Source/Lumi.wav,Lumi.wav')
     & $csc @options /target:winexe /win32icon:Source\LumiMeter.ico /out:build\LumiMeter.exe @sources
     if ($LASTEXITCODE -ne 0) { throw 'Application compilation failed.' }
     $version = (Get-Item -LiteralPath build\LumiMeter.exe).VersionInfo.ProductVersion
@@ -21,7 +21,7 @@ try {
     }
     if ($Package) {
         $archive = "build\LumiMeter-$version-win-x64.zip"
-        Compress-Archive -LiteralPath 'build\LumiMeter.exe','docs\使用说明.txt','CHANGELOG.md','SECURITY.md','Source/Buddy.png','Source/Duck.wav' -DestinationPath $archive -Force
+        Compress-Archive -LiteralPath 'build\LumiMeter.exe','docs\使用说明.txt','CHANGELOG.md','SECURITY.md','Source/Buddy.png','Source/Lumi.wav' -DestinationPath $archive -Force
         $digest = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
         "$digest  $(Split-Path -Leaf $archive)" | Set-Content -LiteralPath "$archive.sha256" -Encoding ascii
         Write-Output $archive
