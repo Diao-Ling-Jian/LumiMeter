@@ -18,15 +18,29 @@ internal sealed class CompletionState {
   if(state==1){Busy=true;idle=-1;return false;}
   if(state<0||!Busy){idle=-1;return false;}
   if(idle<0)idle=now;
-  if(now-idle<5000)return false;
+  if(now-idle<1000)return false;
   Busy=false;idle=-1;return true;
  }
 }
 internal sealed class CompletionWatch:IDisposable {
  readonly Stopwatch watch=Stopwatch.StartNew();
- readonly Dictionary<IntPtr,int> working=new Dictionary<IntPtr,int>();
+ readonly HashSet<IntPtr> busyWindows=new HashSet<IntPtr>();
+ readonly HashSet<IntPtr> tracked=new HashSet<IntPtr>();
+ readonly HashSet<string> seen=new HashSet<string>();
+ readonly HashSet<string> running=new HashSet<string>();
+ readonly List<System.Windows.Forms.Timer> scheduled=new List<System.Windows.Forms.Timer>();
+ readonly Action notify;
+ internal Action<string> Changed;
+ internal bool HasWork{get{return state.Busy||running.Count>0;}}
+ internal CompletionWatch(Action signal=null){notify=signal??Play;}
+ void Schedule(DateTime stamp){
+  var delay=new System.Windows.Forms.Timer{Interval=Remaining(stamp,DateTime.UtcNow)};
+  scheduled.Add(delay);
+  delay.Tick+=(s,e)=>{delay.Stop();scheduled.Remove(delay);delay.Dispose();notify();};
+  delay.Start();
+ }
  int epoch,volume=100;
- long next,lastBusy;
+ long next,nextScan,lastBusy,ignoreUntil,uiCooldown;
  internal int Volume{get{return volume;}set{if(volume!=value){volume=value;SetSound(selected);}}}
  bool pending;
  CompletionState state=new CompletionState();
@@ -37,36 +51,74 @@ internal sealed class CompletionWatch:IDisposable {
   selected=wave;
  }
  internal void Reset(){
-  epoch++;working.Clear();state=new CompletionState();next=0;
+  epoch++;tracked.Clear();busyWindows.Clear();running.Clear();seen.Clear();state=new CompletionState();next=nextScan=ignoreUntil=uiCooldown=0;
+  foreach(var timer in scheduled)timer.Dispose();scheduled.Clear();
   if(player!=null)player.Stop();
  }
- internal void Poll(IntPtr active,Action<Action> post){
+ internal static int Remaining(DateTime stamp,DateTime now){
+  return Math.Max(1,Math.Min(1000,(int)Math.Ceiling(1000-(now-stamp).TotalMilliseconds)));
+ }
+ internal void Event(TaskEntry entry,bool enabled){
+  string id=entry.Turn==""?entry.Utc.Ticks.ToString():entry.Turn;
+  long now=watch.ElapsedMilliseconds;
+  if(entry.Kind=="start"){
+   if(!seen.Contains(id))running.Add(id);
+   lastBusy=now;return;
+  }
+  if(entry.Kind!="done"&&entry.Kind!="cancel")return;
+  if(seen.Contains(id))return;
+  if(seen.Count>=512)seen.Clear();
+  seen.Add(id);if(entry.Turn=="")running.Clear();else running.Remove(id);
+  // Discard a UIA result that was already in flight for this turn.
+  epoch++;busyWindows.Clear();state=new CompletionState();
+  bool duplicate=now<uiCooldown;
+  ignoreUntil=now+2200;
+  if(!enabled||entry.Kind!="done"||duplicate||DateTime.UtcNow-entry.Utc>TimeSpan.FromSeconds(30))return;
+  Schedule(entry.Utc);
+ }
+ internal void Poll(IntPtr active,Action<Action> post,bool enabled){
   long now=watch.ElapsedMilliseconds;
   if(pending||now<next)return;
-  next=now+450;
-  if(working.Keys.Any(h=>!Native.IsWindow(h)||Native.Pid(h)!=working[h])||
-     (state.Busy&&now-lastBusy>300000))Reset();
-  var targets=new Dictionary<IntPtr,int>(working);
-  string unused;
-  if(active!=IntPtr.Zero&&!targets.ContainsKey(active)&&Native.Match(active,out unused))
-   targets[active]=Native.Pid(active);
-  if(targets.Count==0)return;
+  next=now+350;
+  if(now-lastBusy>1800000)running.Clear();
+  if(now<ignoreUntil)return;
+  bool scan=now>=nextScan;
+  if(scan)nextScan=now+1800;
+  var targets=new HashSet<IntPtr>(tracked);
+  if(!scan&&active==IntPtr.Zero&&targets.Count==0)return;
   int ticket=epoch;pending=true;
   Task.Run(()=>{
    var results=new Dictionary<IntPtr,int>();
-   foreach(var h in targets.Keys){
-    try{results[h]=Read(h);}catch(Exception){results[h]=-1;}
+   try{
+    if(scan){targets.Clear();targets.UnionWith(Native.Hosts());}
+    string ignored;
+    if(active!=IntPtr.Zero&&!targets.Contains(active)&&Native.Match(active,out ignored))targets.Add(active);
+    foreach(var h in targets){
+     if(!Native.IsWindow(h)||!Native.Match(h,out ignored))continue;
+     try{results[h]=Read(h);}catch(Exception){results[h]=-1;}
+    }
+   }finally{
+    post(()=>{
+     pending=false;
+     if(epoch!=ticket)return;
+     tracked.Clear();tracked.UnionWith(results.Keys);
+     long stamp=watch.ElapsedMilliseconds;
+     busyWindows.RemoveWhere(h=>!results.ContainsKey(h));
+     foreach(var pair in results)if(pair.Value==1)busyWindows.Add(pair.Key);
+     if(busyWindows.Count==0){state=new CompletionState();return;}
+     int combined=results.Values.Contains(1)?1:busyWindows.All(h=>results[h]==0)?0:-1;
+     if(combined==1){
+      if(!HasWork&&Changed!=null)Changed("检测到任务运行");
+      lastBusy=stamp;
+     }
+     if(state.Observe(combined,stamp)&&running.Count==0){
+      busyWindows.Clear();
+      if(Changed!=null)Changed("窗口已恢复就绪");
+      uiCooldown=ignoreUntil=stamp+2200;
+      if(enabled)notify();
+     }
+    });
    }
-   post(()=>{
-    pending=false;
-    if(epoch!=ticket)return;
-    if(targets.Any(pair=>!Native.IsWindow(pair.Key)||Native.Pid(pair.Key)!=pair.Value)){Reset();return;}
-    foreach(var pair in results)if(pair.Value==1)working[pair.Key]=targets[pair.Key];
-    long stamp=watch.ElapsedMilliseconds;
-    int combined=results.Values.Contains(1)?1:results.Values.Contains(-1)?-1:0;
-    if(combined==1)lastBusy=stamp;
-    if(state.Observe(combined,stamp)){working.Clear();Play();}
-   });
   });
  }
  // Only inspect accessible button labels. Never read chat text or send input.

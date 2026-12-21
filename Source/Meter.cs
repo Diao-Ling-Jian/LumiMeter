@@ -78,6 +78,8 @@ partial class Meter:Form {
   flow=new FramePump(this,cfg.AnimationFps);
   flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal)Refresh();};
   VisibleChanged+=(s,e)=>UpdateFlow();
+  completion.Changed=text=>{if(cfg.Mode==3)AddTrace(new TaskEntry(DateTime.UtcNow,"ui",text));};
+  MouseWheel+=(s,e)=>{if(cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));};
   tick.Interval=260;tick.Tick+=(s,e)=>Step();
   Desktop.Curve(menu,DesktopMenu.Radius(Font));
   Desktop.Curve(quick,DesktopMenu.Radius(Font));
@@ -117,7 +119,7 @@ partial class Meter:Form {
  }
  internal void Stop(){
   if(finished)return;
-  finished=true;completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
+  finished=true;StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
   if(tray.Icon!=null)tray.Icon.Dispose();
   tray.Dispose();tick.Dispose();quick.Dispose();menu.Dispose();
  }
@@ -191,10 +193,10 @@ partial class Meter:Form {
   lastStep=now;
   if(focusEnd!=DateTime.MinValue&&now>=focusEnd)FinishFocus();
   pipe.CheckTimeout();
+  if(!Sample)PollTasks();
   if(modal||down.HasValue||menu.Visible||quick.Visible)return;
   bool active=Follow();
-  if(cfg.CompletionSound&&!Sample)completion.Poll(active&&!preview?host:IntPtr.Zero,Post);
-  tick.Interval=active||bindTime!=DateTime.MinValue?240:850;
+  tick.Interval=active||bindTime!=DateTime.MinValue||cfg.CompletionSound||cfg.Mode==3?200:850;
   if(!active){
    if(Visible)Hide();
    if((now-lastVisible).TotalSeconds>45&&pipe.Running){pipe.Dispose();nextRead=DateTime.MinValue;}
@@ -286,6 +288,7 @@ partial class Meter:Form {
   hand=null;nextRead=nextLog=nextUsage=DateTime.MinValue;activityFailure="";InvalidateContent();
  }
  void ClearData(){
+  StopFeed();completion.Reset();trace.Clear();traceOffset=0;
   sessionNote="";CloseCustomNotice();manualRefresh=DateTime.MinValue;
   generation++;pipe.Dispose();online=log=baseline=hand=focusBase=null;activity=null;
   activityFailure=failure="";failures=0;nextRead=nextLog=nextUsage=DateTime.MinValue;InvalidateContent();

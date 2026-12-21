@@ -9,7 +9,7 @@ partial class Meter {
  internal double? previewTime=null;
  bool Starlight{get{return activeTheme==3;}}
  double Phase{get{return (previewTime??clock.Elapsed.TotalSeconds)*Math.PI/4;}}
- void UpdateFlow(){if(!finished)flow.Enabled=Visible&&!modal&&(cfg.Mode==2||Starlight&&!ActivityPage);}
+ void UpdateFlow(){if(!finished)flow.Enabled=Visible&&!modal&&(cfg.Mode>=2||Starlight&&!ActivityPage);}
  LinearGradientBrush ThemeBrush(RectangleF r){
   if(!Starlight)return Rainbow(r);
   float z=(float)Math.Sin(Phase)*.17f;
@@ -24,7 +24,7 @@ partial class Meter {
   var r=new RectangleF(x,y,w,h);
   var state=g.Save();
   using(var path=Rounded(r,radius)){
-   bool list=cfg.Mode==1||cfg.Mode==2;
+   bool list=cfg.Mode!=0;
    if(list)using(var track=new SolidBrush(rail))g.FillPath(track,path);
    g.SetClip(path,CombineMode.Intersect);
    // Draw the moving gradient and particles only up to the fixed thumb.

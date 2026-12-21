@@ -9,9 +9,9 @@ partial class Meter {
  internal const int Sunrise=330,Noon=720,Sunset=1080;
  internal static bool Day(int h,int m=0){return IsDay(h*60+m);}
  static bool IsDay(double minute){return minute>=Sunrise&&minute<Sunset;}
- bool Daytime{get{var now=DateTime.Now;return Day(sampleHour??now.Hour,sampleHour.HasValue?sampleMinute:now.Minute);}}
+ bool PolarNight{get{return (sampleHour??DateTime.Now.Hour)<5;}}
  int activeTheme;
- int EffectiveTheme{get{return cfg.Theme==0&&Daytime?1:cfg.Theme;}}
+ int EffectiveTheme{get{return cfg.Theme==0&&!PolarNight?1:cfg.Theme;}}
  internal void CheckTheme(){
   if(activeTheme==EffectiveTheme)return;
   ReleaseLayer();Colors();InvalidateContent();

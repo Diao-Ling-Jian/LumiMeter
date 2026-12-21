@@ -19,7 +19,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // Default release increment is 0.1 unless another version is requested.
- internal const string Version="1.2";
+ internal const string Version="1.3";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {
@@ -77,7 +77,7 @@ public partial class Settings {
   ImportLegacy();first=!File.Exists(FileName);
   if(!first)try{
    var s=new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FileName,Encoding.UTF8));
-   if(s.Mode>=0&&s.Mode<=2&&s.Tab>=0&&s.Tab<=2&&s.Period>=0&&s.Period<=2&&s.Theme>=0&&s.Theme<=3&&
+   if(s.Mode>=0&&s.Mode<=3&&s.Tab>=0&&s.Tab<=2&&s.Period>=0&&s.Period<=2&&s.Theme>=0&&s.Theme<=3&&
      s.Follow.Ok()&&s.Free.Ok()&&new[]{10,20,60}.Contains(s.Interval)&&new[]{0,5,10,20,30}.Contains(s.Alert))return s;
   }catch{}
   var initial=new Settings();
@@ -152,6 +152,19 @@ static class Native {
     try{bundled=DesktopCli.FromProcessDir(Path.GetDirectoryName(proc.MainModule.FileName));}catch{}
     return true;
   }}catch{return false;}
+ }
+ delegate bool WindowVisitor(IntPtr h,IntPtr param);
+ [DllImport("user32.dll")] static extern bool EnumWindows(WindowVisitor visitor,IntPtr data);
+ internal static IntPtr[] Hosts(){
+  var hosts=new System.Collections.Generic.List<IntPtr>();
+  var ids=new System.Collections.Generic.HashSet<int>();
+  foreach(var name in new[]{"ChatGPT","Codex","OpenAI.ChatGPT"})
+   foreach(var p in Process.GetProcessesByName(name))using(p)ids.Add(p.Id);
+  EnumWindows((h,unused)=>{
+   if(IsWindowVisible(h)&&ids.Contains(Pid(h)))hosts.Add(h);
+   return true;
+  },IntPtr.Zero);
+  return hosts.ToArray();
  }
  public static Rectangle Frame(IntPtr h){
   if(h==IntPtr.Zero||!IsWindowVisible(h)||IsIconic(h))return Rectangle.Empty;

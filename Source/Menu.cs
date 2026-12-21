@@ -11,12 +11,22 @@ partial class Meter {
   var it=new ToolStripMenuItem(title){Checked=selected};
   if(act!=null)it.Click+=(s,e)=>act();items.Add(it);return it;
  }
+ void PeriodItems(ToolStripItemCollection items,bool simple){
+  for(int index=0;index<3;index++){
+   int k=index;
+   if(k<2&&Single!=-1&&Single!=k)continue;
+   Item(items,k==2?"剩余比例较少的一项":Period(k)+"额度",()=>{
+    if(simple){cfg.Period=k;cfg.Mode=0;}else cfg.NormalPeriod=k;
+    Apply();
+   },(simple?cfg.Period:cfg.NormalPeriod)==k);
+  }
+ }
  void FillThemes(ToolStripItemCollection colors){
   while(colors.Count>0){var previous=colors[0];colors.RemoveAt(0);previous.Dispose();}
   CheckTheme();
   foreach(int value in new[]{1,0,2,3}){
-   int k=value;if(k==0&&Daytime)continue;
-   Item(colors,new[]{"暗夜","经典","青松","星光"}[k],()=>{cfg.Theme=k;Apply();},activeTheme==k);
+   int k=value;if(k==0&&!PolarNight)continue;
+   Item(colors,new[]{"极夜","经典","青松","星光"}[k],()=>{cfg.Theme=k;Apply();},activeTheme==k);
   }
  }
  void BuildMenu(){
@@ -26,14 +36,12 @@ partial class Meter {
   var simple=Item(modes,"简约",null,cfg.Mode==0).DropDownItems;
   Item(modes,"正常",()=>{cfg.Mode=1;Apply();},cfg.Mode==1);
   Item(modes,"精彩",()=>{cfg.Mode=2;Apply();},cfg.Mode==2);
-  for(int j=0;j<3;j++){
-   int k=j;if(k<2&&Single!=-1&&Single!=k)continue;string label=k==2?"剩余比例较少的一项":Period(k)+"额度";
-   Item(simple,label,()=>{cfg.Period=k;cfg.Mode=0;Apply();},cfg.Period==k);
-  }
+  Item(modes,"监控",()=>{cfg.Mode=3;Apply();},cfg.Mode==3);
+  PeriodItems(simple,true);
   var palette=Item(m,"配色");
   FillThemes(palette.DropDownItems);
   palette.DropDownOpening+=(s,e)=>{
-   if(palette.DropDownItems.Count!=(Daytime?3:4)){
+   if(palette.DropDownItems.Count!=(PolarNight?4:3)){
     FillThemes(palette.DropDownItems);
     var renderer=menu.Renderer as DesktopMenu;
     if(renderer!=null)renderer.Style(palette.DropDown,menu.Font,false);
@@ -81,15 +89,13 @@ partial class Meter {
   alerts.Add(new ToolStripSeparator());Item(alerts,"检测到重置时通知",()=>{cfg.ResetNotice=!cfg.ResetNotice;Save();},cfg.ResetNotice);
   var data=Item(m,"数据").DropDownItems;
   var normalPeriod=Item(data,"单仪表盘周期").DropDownItems;
-  for(int j=0;j<3;j++){
-   int k=j;if(k<2&&Single!=-1&&Single!=k)continue;Item(normalPeriod,k==2?"剩余比例较少的一项":Period(k)+"额度",()=>{cfg.NormalPeriod=k;Apply();},cfg.NormalPeriod==k);
-  }
+  PeriodItems(normalPeriod,false);
   Item(data,"官方在线查询",()=>{cfg.Online=!cfg.Online;ClearData();Save();},cfg.Online);
   var refresh=Item(m,"刷新").DropDownItems;
   Item(refresh,hand==null?"立即刷新":"立即刷新（退出手动）",RefreshNow);
   refresh.Add(new ToolStripSeparator());
   foreach(int sec in new[]{10,20,60}){int n=sec;Item(refresh,"前台每"+n+"秒查询",()=>{cfg.Interval=n;nextRead=DateTime.MinValue;Save();InvalidateContent();},cfg.Interval==n);}
-  Item(data,"允许本地记录作为后备",()=>{cfg.Local=!cfg.Local;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
+  Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
   Item(data,"手动填写剩余百分比",Manual,hand!=null);
   Item(data,"选择官方 codex.exe…",PickCli);
   Item(data,"恢复内置组件",()=>{cfg.ChosenExe="";cli=DesktopCli.Bundled();processCli=null;ClearData();Save();},String.IsNullOrEmpty(cfg.ChosenExe));

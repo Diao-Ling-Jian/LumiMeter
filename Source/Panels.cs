@@ -183,7 +183,7 @@ partial class Meter {
   using(var pen=new Pen(Color.FromArgb(36,ink)))g.DrawPath(pen,path);
  }
  void Content(Graphics g){
-  Outline(g,CW,CH,PanelRadius);Header(g);if(cfg.Tab==0)Dials(g);else if(cfg.Tab==1)Rows(g);else History(g);Footer(g);
+  Outline(g,CW,CH,PanelRadius);Header(g);if(cfg.Mode==3)MonitorPanel(g);else if(cfg.Tab==0)Dials(g);else if(cfg.Tab==1)Rows(g);else History(g);Footer(g);
  }
  void PaintLayer(Graphics g){
   long now=DateTime.UtcNow.Ticks/TimeSpan.TicksPerSecond;
@@ -211,6 +211,7 @@ partial class Meter {
   PlanBadge(g);Buddy(g);
   if(cache)PaintLayer(g);else Content(g);
   if(ShowLines)ScrollLines(g);
+  if(cfg.Mode==3){MonitorBars(g);return;}
   if(Starlight&&Single!=-1){
    int single=Single;
    if(single>=0&&cfg.Tab==0)Gauge(g,193,155,67,11,P(single));

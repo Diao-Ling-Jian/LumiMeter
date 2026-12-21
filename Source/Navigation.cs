@@ -11,9 +11,10 @@ partial class Meter {
  int pressTab=-1,hoverTab=-1;
  Point pressPoint;
  bool ActivityPage{get{return cfg.Mode==1?cfg.NormalView==2:cfg.Mode==2&&cfg.Tab==2;}}
- RectangleF SideKey(int i){return cfg.Mode==2?new RectangleF(396,46+i*54,38,38): new RectangleF(203,12+i*42,34,34);}
+ RectangleF SideKey(int i){return cfg.Mode>=2?new RectangleF(396,46+i*54,38,38): new RectangleF(203,12+i*42,34,34);}
  internal int ViewAt(Point point){
   float x=point.X/scale,y=point.Y/scale;
+  if(cfg.Mode==3&&new RectangleF(17,107,352,134).Contains(x,y))return 4;
   for(int i=0;i<4;i++){
    if(cfg.Mode!=0&&SideKey(i).Contains(x,y))return i;
   }
@@ -25,20 +26,21 @@ partial class Meter {
   hoverTab=index;InvalidateContent();
  }
  void ChooseView(int index){
+  if(index==4&&cfg.Mode==3){InspectTrace();return;}
   if(index==3&&cfg.Mode!=0){
    var r=SideKey(3);
    menu.Show(PointToScreen(new Point(Pixels((int)r.Right+5),Pixels((int)r.Y))));
    return;
   }
   if(index<0||index>2||cfg.Mode==0)return;
-  if(cfg.Mode==1)cfg.NormalView=index;else cfg.Tab=index;
+  if(cfg.Mode==1)cfg.NormalView=index;else {cfg.Tab=index;cfg.Mode=2;}
   Save();UpdateFlow();InvalidateContent();
  }
  void Navigation(Graphics g){
-  if(cfg.Mode==2)Line(g,384,20,384,CH-20,Color.FromArgb(140,rail));
+  if(cfg.Mode>=2)Line(g,384,20,384,CH-20,Color.FromArgb(140,rail));
   else Line(g,191,22,191,162,Color.FromArgb(125,rail));
   for(int i=0;i<4;i++){
-   var r=SideKey(i);bool active=i==3?menu.Visible:(cfg.Mode==2?cfg.Tab:cfg.NormalView)==i;
+   var r=SideKey(i);bool active=i==3?menu.Visible:cfg.Mode!=3&&(cfg.Mode==2?cfg.Tab:cfg.NormalView)==i;
    Color fg=active?ink:hint;
    Box(g,r.X,r.Y,r.Width,r.Height,9,active?Color.FromArgb(30,ink):hoverTab==i?Color.FromArgb(16,ink):Color.Transparent);
    float x=r.X+r.Width/2,y=r.Y+r.Height/2;

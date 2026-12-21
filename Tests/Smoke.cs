@@ -90,12 +90,12 @@ static class Smoke {
   Check(Get<DateTime>(m,"manualRefresh")==DateTime.MinValue,"clock rollback");
   Set(m,"modalOpen",false);
   Check(Get<NotifyIcon>(m,"tray").Text==BuildInfo.Title,"tray");
-  foreach(int minute in new[]{329,330,1079,1080,1439,0}){
+  foreach(int minute in new[]{299,300,329,330,1079,1080,1439,0}){
    s.Theme=0;m.sampleHour=minute/60;m.sampleMinute=minute%60;m.LayoutCard();Run(m,"BuildMenu");
-   bool day=minute>=330&&minute<1080;
+   bool day=minute>=300;
    var items=Get<ContextMenuStrip>(m,"menu").Items;
    var colors=((ToolStripMenuItem)items[1]).DropDownItems;
-   Check(colors[0].Text=="经典"&&colors.Count==(day?3:4)&&colors[1].Text==(day?"青松":"暗夜"),"theme order");
+   Check(colors[0].Text=="经典"&&colors.Count==(day?3:4)&&colors[1].Text==(day?"青松":"极夜"),"theme order");
    Check(s.Theme==0&&Get<int>(m,"activeTheme")== (day?1:0),"time");
    var choices=items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="提示音").DropDownItems;
    Check(choices[0].Text=="启用提示音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
@@ -117,7 +117,7 @@ static class Smoke {
   var s=new Settings{Mode=2,Theme=0};
   using(var m=Meter.Example(s)){
    try{
-    m.sampleHour=21;m.scale=1.5f;m.previewTime=0;
+    m.sampleHour=2;m.scale=1.5f;m.previewTime=0;
     foreach(int minutes in new[]{15,60,300,1440,10080,43200,43201}){
      var r=Free(minutes,28);m.online=r;
      int k=minutes==10080?1:0;
@@ -151,7 +151,71 @@ static class Smoke {
    }finally{m.Stop();}
   }
  }
+ static string EventLine(object payload){
+  return new JavaScriptSerializer().Serialize(new{timestamp=DateTime.UtcNow.ToString("o"),type="event_msg",payload=payload});
+ }
+ static void TaskTests(){
+  var begin=DateTime.UtcNow.AddSeconds(-1);
+  string change=EventLine(new{type="item_completed",item=new{type="FileChange",status="completed",changes=new{demo=new{type="update",unified_diff="hidden"}}}});
+  Check(TaskEntry.Parse(change,begin,true).Single().Text=="修改  demo","file label only");
+  Check(TaskEntry.Parse(change,begin,false).Count==0,"monitor disabled");
+  Check(TaskEntry.Parse(EventLine(new{type="item_completed",item=new{type="Reasoning"}}),begin,true).Count==0,"skip nonpublic items");
+  string note=EventLine(new{type="item_completed",item=new{type="AgentMessage",phase="commentary",content=new[]{new{text="公开进度"}}}});
+  Check(TaskEntry.Parse(note,begin,true).Single().Text=="公开进度","public progress");
+  Check(TaskEntry.Parse(note,DateTime.UtcNow.AddSeconds(2),true).Count==0,"no replay");
+  Check(TaskEntry.Parse(EventLine(new{type="task_complete",turn_id="sub",root_turn_id="parent"}),begin,true).Count==0,"skip subagent");
+  Check(CompletionWatch.Remaining(begin,begin.AddMilliseconds(250))==750,"one second deadline");
+  string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  string file=Path.Combine(dir,"test.jsonl");
+  var queue=new System.Collections.Concurrent.ConcurrentQueue<Action>();
+  var timer=new Stopwatch();var times=new List<long>();
+  try{
+   using(var feed=new TaskFeed())
+   using(var audio=new CompletionWatch(()=>times.Add(timer.ElapsedMilliseconds))){
+    feed.Connect(dir);Check(feed.Connected,"connect test watch");
+    timer.Start();
+    string done=EventLine(new{type="task_complete",turn_id="bg"});
+    File.WriteAllText(file,done.Substring(0,16),new UTF8Encoding(false));
+    Check(feed.ReadNew(file,true).Count==0,"partial record");
+    File.AppendAllText(file,done.Substring(16)+"\n"+done+"\n");
+    // No active window. Drive the actual file watcher, dispatcher and timer.
+    while(timer.ElapsedMilliseconds<4500&&(times.Count==0||timer.ElapsedMilliseconds<times[0]+300)){
+     feed.Poll(false,queue.Enqueue,e=>audio.Event(e,true));
+     Action a;while(queue.TryDequeue(out a))a();
+     Application.DoEvents();Thread.Sleep(8);
+    }
+    Check(times.Count==1&&times[0]>=960&&times[0]<4500,"one background completion");
+    Console.WriteLine("Background event to playback callback (ms): "+times[0]);
+    audio.Event(new TaskEntry(DateTime.UtcNow,"cancel","","stop"),true);
+    audio.Event(new TaskEntry(DateTime.UtcNow,"done","","off"),false);
+    Check(Get<List<System.Windows.Forms.Timer>>(audio,"scheduled").Count==0,"no cancelled or disabled notification");
+    audio.Event(new TaskEntry(DateTime.UtcNow,"done","","other"),true);
+    audio.Reset();
+    Check(Get<List<System.Windows.Forms.Timer>>(audio,"scheduled").Count==0,"cancel pending");
+   }
+  }finally{if(File.Exists(file))File.Delete(file);Directory.Delete(dir);}
+  var cfg=new Settings{Mode=3,Theme=1};
+  using(var m=Meter.Example(cfg)){
+   try{
+    m.scale=1.5f;m.sampleHour=12;m.LayoutCard();m.online=Sample(76,58,30);
+    Check(m.Width==669&&m.Height==438&&m.ViewAt(new Point(125,235))==4,"monitor layout");
+    Run(m,"BuildMenu");
+    var modes=(ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[0];
+    Check(modes.DropDownItems.Count==4&&modes.DropDownItems[3].Text=="监控","monitor menu");
+    var t=DateTime.Today.AddHours(10).AddMinutes(18);
+    m.AddTrace(new TaskEntry(t,"start","开始处理任务"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(5),"note","正在检查后台提示音的触发时机。"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(18),"file","修改  Completion.cs"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(23),"tool","命令结束 · 退出码 0"));
+    Save(m,"monitor");
+    m.online=Free(43200,28);m.sampleHour=2;cfg.Theme=0;m.LayoutCard();Save(m,"polar");
+    Run(m,"ChooseView",2);Check(cfg.Mode==2&&cfg.Tab==2,"monitor to history");
+   }finally{m.Stop();}
+  }
+ }
  static void Scenes(){
+  TaskTests();
   FreeScenes();
   Check(Meter.SplitLines(" 甲｜乙 | |丙").SequenceEqual(new[]{"甲","乙","丙"})&&Meter.SplitLines(" ｜ ").Length==0,"custom phrases");
   var prior=Meter.SunPosition(330);
@@ -164,7 +228,7 @@ static class Smoke {
   var s=new Settings{Mode=2,Theme=1};
   using(var m=Meter.Example(s)){
    try{
-    foreach(int theme in new[]{1,0,2,3})foreach(int h in new[]{9,21})foreach(int tab in new[]{0,1,2}){
+    foreach(int theme in new[]{1,0,2,3})foreach(int h in new[]{9,2})foreach(int tab in new[]{0,1,2}){
      s.Theme=theme;s.Tab=tab;m.sampleHour=h;m.previewTime=0;m.LayoutCard();
      Check(m.ViewAt(new Point((int)(415*m.scale),(int)((65+54*tab)*m.scale)))==tab,"side view");
      Check(m.ViewAt(new Point((int)(190*m.scale),(int)(70*m.scale)))==-1,"old tabs removed");
@@ -179,7 +243,7 @@ static class Smoke {
     }
     m.scale=1.5f;m.previewTime=.72;
     foreach(int theme in new[]{0,1,2,3}){
-     s.Theme=theme;s.Tab=0;m.sampleHour=21;m.LayoutCard();
+     s.Theme=theme;s.Tab=0;m.sampleHour=2;m.LayoutCard();
      foreach(string plan in new[]{"PLUS","PRO"}){
       m.online.Plan=plan;m.LayoutCard();m.previewTime=0;
       using(var a=Capture(m)){
@@ -197,7 +261,7 @@ static class Smoke {
     s.Theme=1;s.Tab=0;
     foreach(int hour in new[]{8,12,17}){m.sampleHour=hour;m.LayoutCard();Save(m,"sun-"+hour);}
     for(int i=0;i<4;i++){
-     m.online.Plan=i==0||i==3?"PRO":"PLUS";s.Theme=i;s.Tab=i==2?2:i==3?1:0;m.sampleHour=i==1||i==2?10:21;m.LayoutCard();
+     m.online.Plan=i==0||i==3?"PRO":"PLUS";s.Theme=i;s.Tab=i==2?2:i==3?1:0;m.sampleHour=i==1||i==2?10:2;m.LayoutCard();
      Save(m,new[]{"night","classic","pine","starlight"}[i]);
     }
     for(int mode=0;mode<=1;mode++)for(int index=0;index<3;index++)for(int theme=0;theme<4;theme++){
@@ -236,13 +300,13 @@ static class Smoke {
     }
     Logic(m,s);
     if(output!=null){
-     m.sampleHour=21;s.Theme=1;m.LayoutCard();
+     m.sampleHour=2;s.Theme=1;m.LayoutCard();
      var menu=Get<ContextMenuStrip>(m,"menu");
      menu.Opacity=0;menu.Show(new Point(25,25));menu.Update();
      Save(menu,"menu");menu.Close();
      var quick=Get<ContextMenuStrip>(m,"quick");quick.Opacity=0;
      foreach(int mode in new[]{0,1,2}){
-      s.Mode=mode;m.sampleHour=21;m.LayoutCard();
+      s.Mode=mode;m.sampleHour=2;m.LayoutCard();
       Run(m,"Release",m,new MouseEventArgs(MouseButtons.Right,1,5,5,0));
       Check(quick.Visible&&!menu.Visible&&quick.Items.Count==4,"right click quick palette");
       if(mode==2)Save(quick,"palette");
@@ -253,7 +317,7 @@ static class Smoke {
      m.sampleHour=10;m.LayoutCard();
      Run(m,"Release",m,new MouseEventArgs(MouseButtons.Right,1,5,5,0));
      Check(quick.Items.Count==3&&quick.Items[0].Text=="经典","day palette");quick.Close();
-     m.sampleHour=21;m.LayoutCard();
+     m.sampleHour=2;m.LayoutCard();
      using(var icon=Meter.MakeIcon())using(var b=icon.ToBitmap())b.Save(Path.Combine(output,"tray.png"));
      var face=new MouseEventArgs(MouseButtons.Left,1,31,24,0);
      Run(m,"Press",m,face);
@@ -408,8 +472,8 @@ static class Smoke {
     }
    }finally{if(File.Exists(wav))File.Delete(wav);}
    var sound=new CompletionState();
-   Check(!sound.Observe(1,0)&&!sound.Observe(0,500)&&!sound.Observe(0,3000)&&!sound.Observe(1,4900),"pause");
-   Check(!sound.Observe(0,5000)&&!sound.Observe(-1,7000)&&!sound.Observe(0,7500)&&!sound.Observe(0,10000)&&sound.Observe(0,12500)&&!sound.Observe(0,13000),"once");
+   Check(!sound.Observe(1,0)&&!sound.Observe(0,500)&&!sound.Observe(0,1499)&&!sound.Observe(1,1900),"pause");
+   Check(!sound.Observe(0,5000)&&!sound.Observe(-1,7000)&&!sound.Observe(0,7500)&&!sound.Observe(0,8499)&&sound.Observe(0,8500)&&!sound.Observe(0,13000),"once");
    Check(!sound.Observe(1,14000)&&!sound.Observe(0,14500)&&!sound.Observe(0,25000),"resume after sleep");
    using(var audio=new System.Media.SoundPlayer(Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))){audio.Load();Check(audio.IsLoadCompleted,"audio");}
    var old=new Settings();old.Texts["n.used"]=new Letter{Pattern="已用 {已用}",Bold=true};

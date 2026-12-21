@@ -124,12 +124,15 @@ static class Logs {
   }
   return best;
  }
- public static Reading Latest(){
+ internal static string SessionRoot{get{
   var home=Environment.GetEnvironmentVariable("CODEX_HOME");
   if(String.IsNullOrEmpty(home))home=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),".codex");
+  return Path.Combine(home,"sessions");
+ }}
+ public static Reading Latest(){
   Reading best=null;
   for(int i=0;i<=8;i++){
-   var day=new DirectoryInfo(Path.Combine(home,"sessions",DateTime.Today.AddDays(-i).ToString("yyyy/MM/dd",CultureInfo.InvariantCulture)));
+   var day=new DirectoryInfo(Path.Combine(SessionRoot,DateTime.Today.AddDays(-i).ToString("yyyy/MM/dd",CultureInfo.InvariantCulture)));
    if(!day.Exists)continue;
    foreach(var f in day.GetFiles("*.jsonl").OrderByDescending(x=>x.LastWriteTimeUtc).Take(8)){
     if(best!=null&&f.LastWriteTimeUtc<best.At.AddMinutes(-2))continue;
