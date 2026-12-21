@@ -1,0 +1,166 @@
+﻿using System;
+using System.IO;
+using System.Drawing;
+using System.Diagnostics;
+using System.Text;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using System.Reflection;
+using System.Globalization;
+
+[assembly:AssemblyTitle(LumiMeter.BuildInfo.Title)]
+[assembly:AssemblyProduct("LumiMeter")]
+[assembly:AssemblyInformationalVersion(LumiMeter.BuildInfo.Version)]
+[assembly:AssemblyVersion(LumiMeter.BuildInfo.Version+".0.0")]
+[assembly:AssemblyFileVersion(LumiMeter.BuildInfo.Version+".0.0")]
+namespace LumiMeter {
+internal static class BuildInfo {
+ // Always copy the prior release and edit only the copy.
+ // Default release increment is 0.0.1 unless another version is requested.
+ internal const string Version="1.0";
+ internal const string Title="LumiMeter "+Version;
+}
+public class Position {
+ public double X=1,Y=.11;
+ public string ScreenId="";
+ public bool Desktop;
+ public static int Clamp(int x,int lo,int hi){return Math.Max(lo,Math.Min(hi,x));}
+ public static Point Corner(Rectangle area,Size size,double x,double y){
+  return new Point(area.Left+(int)Math.Round(x*Math.Max(0,area.Width-size.Width)),area.Top+(int)Math.Round(y*Math.Max(0,area.Height-size.Height)));
+ }
+ public Point Place(Rectangle area,Size size){return Corner(area,size,X,Y);}
+ public static int Magnet(int val,int start,int end,int threshold){
+  if(threshold>0&&Math.Min(Math.Abs(val-start),Math.Abs(val-end))<=threshold)return Math.Abs(val-start)<Math.Abs(val-end)?start:end;
+  return val;
+ }
+ public static Point Move(Point raw,Size size,Rectangle screen,Rectangle win,int threshold,out bool desktop){
+  // A center outside the host window pins to the display. Positions track available space, including negative origins.
+  int w=size.Width,h=size.Height;
+  var center=new Point(raw.X+w/2,raw.Y+h/2);
+  desktop=win.IsEmpty||win.Width<w||win.Height<h||!win.Contains(center);
+  var area=desktop?screen:win;
+  int x=Magnet(raw.X,area.Left,area.Right-w,threshold),y=Magnet(raw.Y,area.Top,area.Bottom-h,threshold);
+  var result=new Point(Clamp(x,screen.Left,screen.Right-w),Clamp(y,screen.Top,screen.Bottom-h));
+  if(!desktop&&!win.Contains(new Rectangle(result,size)))desktop=true;
+  return result;
+ }
+ public void Remember(Point shown,Size size,Rectangle area,bool desktop,string monitor){
+  X=Math.Max(0,Math.Min(1,(shown.X-area.Left)/(double)Math.Max(1,area.Width-size.Width)));
+  Y=Math.Max(0,Math.Min(1,(shown.Y-area.Top)/(double)Math.Max(1,area.Height-size.Height)));
+  ScreenId=monitor;Desktop=desktop;
+ }
+ public bool Ok(){return X>=0&&X<=1&&Y>=0&&Y<=1;}
+}
+public partial class Settings {
+ public int Mode=1,Period=2,Tab=0,Interval=20,Theme=0,Alert=20;
+ public int SoundVolume=100;
+ public bool CompletionSound=true,UseImportedSound=false;
+ public bool Snap=true,Lock=false,Online=true,Local=true,ResetNotice=true;
+ public string ChosenExe="";
+ public Position Follow=new Position(),Free=new Position();
+ public static string Folder {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LumiMeter");}}
+ static void ImportLegacy(){
+  var old=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"IrisMeter");
+  if(File.Exists(FileName)||!File.Exists(Path.Combine(old,"v2.json")))return;
+  try{
+   Directory.CreateDirectory(Folder);
+   foreach(string name in new[]{"completion.wav","v2.json"}){
+    string src=Path.Combine(old,name),dst=Path.Combine(Folder,name);
+    if(File.Exists(src)&&!File.Exists(dst))File.Copy(src,dst);
+   }
+  }catch(IOException){}catch(UnauthorizedAccessException){}
+ }
+ static string FileName {get{return Path.Combine(Folder,"v2.json");}}
+ public static Settings Read(out bool first){
+  ImportLegacy();first=!File.Exists(FileName);
+  if(!first)try{
+   var s=new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FileName,Encoding.UTF8));
+   if(s.Mode>=0&&s.Mode<=2&&s.Tab>=0&&s.Tab<=2&&s.Period>=0&&s.Period<=2&&s.Theme>=0&&s.Theme<=3&&
+     s.Follow.Ok()&&s.Free.Ok()&&new[]{10,20,60}.Contains(s.Interval)&&new[]{0,5,10,20,30}.Contains(s.Alert))return s;
+  }catch{}
+  var initial=new Settings();
+  try{var prev=File.ReadAllText(Path.Combine(Folder,"display.txt")).Split(',').Select(int.Parse).ToArray();
+   if(prev.Length==3&&prev.All(v=>v>=0)&&prev[0]<4&&prev[1]<3){
+    initial.Mode=Math.Min(2,prev[0]);initial.Tab=prev[0]==3?1:0;initial.Period=prev[1];initial.Follow.X=prev[2]==1?0:1;
+   }
+  }catch{}
+  return initial;
+ }
+ public bool Save(){
+  return SaveTo(FileName);
+ }
+ internal bool SaveTo(string path){
+  string temp=path+"."+Guid.NewGuid().ToString("N")+".tmp";
+  try{
+   Directory.CreateDirectory(Path.GetDirectoryName(path));
+   File.WriteAllText(temp,new JavaScriptSerializer().Serialize(this),new UTF8Encoding(false));
+   if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+   return true;
+  }catch{return false;}
+  finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
+ }
+}
+static class StartupLink {
+ // Only manage this program's shortcut, for the current user.
+ public static string PathName {get{var dir=Environment.GetFolderPath(Environment.SpecialFolder.Startup);var path=Path.Combine(dir,"LumiMeter.lnk");
+  if(!File.Exists(path))foreach(string oldName in new[]{"RainbowMeter.lnk","IrisMeter2 - 虹尺.lnk"}){
+   var old=Path.Combine(dir,oldName);if(File.Exists(old))return old;
+  }
+  return path;}}
+ public static bool Enabled {get{return File.Exists(PathName);}}
+ public static bool Set(bool enable,string target){
+  try{
+   if(!enable){File.Delete(target);return !File.Exists(target);}
+   Type t=Type.GetTypeFromProgID("WScript.Shell");
+   object shell=Activator.CreateInstance(t),link=null;
+   try{
+    link=t.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{target});
+    var props=new[]{"TargetPath","Arguments","WorkingDirectory","Description"};
+    var values=new[]{Application.ExecutablePath,"--watch",Application.StartupPath,"LumiMeter · 在 ChatGPT 前台显示用量浮窗"};
+    for(int i=0;i<props.Length;i++)link.GetType().InvokeMember(props[i],BindingFlags.SetProperty,null,link,new object[]{values[i]});
+    link.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
+   }finally{if(link!=null)Marshal.FinalReleaseComObject(link);Marshal.FinalReleaseComObject(shell);}
+   if(File.Exists(target)&&Path.GetFileName(target)!="LumiMeter.lnk"){
+    var dest=Path.Combine(Path.GetDirectoryName(target),"LumiMeter.lnk");
+    if(!File.Exists(dest)){File.Move(target,dest);return true;}
+   }
+   return File.Exists(target);
+  }catch{return false;}
+ }
+}
+static class Native {
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out int id);
+ [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h,out Box rect);
+ [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool IsWindow(IntPtr h);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
+ [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
+ [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Box box,int size);
+ [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
+ [StructLayout(LayoutKind.Sequential)] struct Box{public int L,T,R,B;}
+ public static int Pid(IntPtr h){int id;GetWindowThreadProcessId(h,out id);return id;}
+ public static bool Match(IntPtr h,out string bundled){
+  bundled=null;if(h==IntPtr.Zero)return false;
+  try{using(var proc=Process.GetProcessById(Pid(h))){
+    var name=proc.ProcessName.ToLowerInvariant();
+    if(name!="chatgpt"&&name!="codex"&&name!="openai.chatgpt")return false;
+    try{bundled=DesktopCli.FromProcessDir(Path.GetDirectoryName(proc.MainModule.FileName));}catch{}
+    return true;
+  }}catch{return false;}
+ }
+ public static Rectangle Frame(IntPtr h){
+  if(h==IntPtr.Zero||!IsWindowVisible(h)||IsIconic(h))return Rectangle.Empty;
+  Box r;if(DwmGetWindowAttribute(h,9,out r,16)!=0&&!GetWindowRect(h,out r))return Rectangle.Empty;
+  return Rectangle.FromLTRB(r.L,r.T,r.R,r.B);
+ }
+ public static int Dpi(IntPtr h){
+  try{int n=(int)GetDpiForWindow(h);return n>0?n:96;}catch{return 96;}
+ }
+ public static Rectangle Inset(Rectangle r,int padding){if(r.Width<2*padding||r.Height<2*padding)return Rectangle.Empty;r.Inflate(-padding,-padding);return r;}
+}
+}

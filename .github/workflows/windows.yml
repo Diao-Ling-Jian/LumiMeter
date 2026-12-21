@@ -1,0 +1,25 @@
+name: Windows build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Compile, run offline tests and package
+        shell: pwsh
+        run: .\build.ps1 -Test -Package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LumiMeter-win-x64
+          path: |
+            build/*.zip
+            build/*.sha256
+          if-no-files-found: error
