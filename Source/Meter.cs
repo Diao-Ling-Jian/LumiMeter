@@ -78,6 +78,8 @@ partial class Meter:Form {
   flow=new FramePump(this,cfg.AnimationFps);
   flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal)Refresh();};
   VisibleChanged+=(s,e)=>UpdateFlow();
+  completion.HostsChanged=HostsChanged;
+  completion.WindowEvent=AddTrace;
   MouseWheel+=(s,e)=>{if(cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));};
   tick.Interval=260;tick.Tick+=(s,e)=>Step();
   Desktop.Curve(menu,DesktopMenu.Radius(Font));
@@ -114,12 +116,13 @@ partial class Meter:Form {
    cfg.Save();
    Notice(BuildInfo.Title+" 已就绪",ok?"已启用登录时待命。切换到 ChatGPT 查看，右键托盘图标可关闭自启。":"未能启用登录待命，可在托盘菜单中重试。");
   }else if(!silent)Notice(BuildInfo.Title+" 已运行","打开 ChatGPT 自动显示。右键托盘图标可设置位置。");
-  if(!silent&&StartupLink.Enabled)Standby.Ensure();
-  cli=DesktopCli.Bundled();tick.Start();Step();
+  cli=DesktopCli.Bundled();
+  taskTimer.Tick+=(s,e)=>{if(!finished)PollTasks();};
+  taskTimer.Start();PollTasks();tick.Start();Step();
  }
  internal void Stop(){
   if(finished)return;
-  finished=true;StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
+  finished=true;taskTimer.Dispose();StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
   if(tray.Icon!=null)tray.Icon.Dispose();
   tray.Dispose();tick.Dispose();quick.Dispose();menu.Dispose();
  }
@@ -193,10 +196,9 @@ partial class Meter:Form {
   lastStep=now;
   if(focusEnd!=DateTime.MinValue&&now>=focusEnd)FinishFocus();
   pipe.CheckTimeout();
-  if(!Sample)PollTasks();
   if(modal||down.HasValue||menu.Visible||quick.Visible)return;
   bool active=Follow();
-  tick.Interval=active||bindTime!=DateTime.MinValue||cfg.CompletionSound||cfg.Mode==3?200:850;
+  tick.Interval=active||bindTime!=DateTime.MinValue?200:850;
   if(!active){
    if(Visible)Hide();
    if((now-lastVisible).TotalSeconds>45&&pipe.Running){pipe.Dispose();nextRead=DateTime.MinValue;}
@@ -309,12 +311,12 @@ static class Program {
  [STAThread] public static void Main(string[] args){
   try{if(!Native.SetProcessDpiAwarenessContext(new IntPtr(-4)))Native.SetProcessDPIAware();}catch{Native.SetProcessDPIAware();}
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
-  if(args.Contains("--standby")){Standby.WaitForGPT();return;}
+  bool silent=args.Contains("--standby")||args.Contains("--watch");
   bool firstOwner;
   using(var single=new System.Threading.Mutex(true,@"Local\IrisMeterDesktop_V2",out firstOwner)){
-   if(!firstOwner){if(!args.Contains("--watch"))MessageBox.Show(BuildInfo.Title+" 已在托盘中运行。请右键托盘仪表盘图标打开菜单。","LumiMeter");return;}
+   if(!firstOwner){if(!silent)MessageBox.Show(BuildInfo.Title+" 已在托盘中运行。请右键托盘仪表盘图标打开菜单。","LumiMeter");return;}
    bool first;var conf=Settings.Read(out first);
-   using(var meter=new Meter(conf)){try{meter.Start(first,args.Contains("--watch"));Application.Run();}finally{meter.Stop();}}
+   using(var meter=new Meter(conf)){try{meter.Start(first,silent);Application.Run();}finally{meter.Stop();}}
   }
  }
 }

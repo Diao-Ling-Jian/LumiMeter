@@ -154,7 +154,56 @@ static class Smoke {
  static string EventLine(object payload){
   return new JavaScriptSerializer().Serialize(new{timestamp=DateTime.UtcNow.ToString("o"),type="event_msg",payload=payload});
  }
+ static void BackgroundTests(){
+  string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  var queue=new System.Collections.Concurrent.ConcurrentQueue<Action>();
+  var rows=new List<string>();int signals=0;
+  try{
+   using(var feed=new TaskFeed(true))
+   using(var audio=new CompletionWatch(()=>signals++)){
+    feed.Connect(dir);
+    string path=Path.Combine(dir,"codex-desktop-example.log");
+    Action<string> append=s=>File.AppendAllText(path,DateTime.UtcNow.ToString("o")+" info "+s+"\n",new UTF8Encoding(false));
+    Action<int> pump=ms=>{
+     var timer=Stopwatch.StartNew();
+     while(timer.ElapsedMilliseconds<ms){
+      feed.Poll(false,queue.Enqueue,entry=>{if(audio.Event(entry,true))rows.Add(entry.Kind);});
+      Action a;while(queue.TryDequeue(out a))a();
+      Application.DoEvents();Thread.Sleep(10);
+     }
+    };
+    append("[AppServerConnection] response_routed conversationId=A method=turn/start errorCode=null");
+    append("[electron-message-handler] chatgpt_conversation_refetch_completed conversationId=B statusAfter=idle");
+    append("[electron-message-handler] chatgpt_conversation_refetch_completed conversationId=C statusAfter=active-tpp-turn");
+    pump(450);
+    Check(audio.HasWork&&rows.SequenceEqual(new[]{"start","active"})&&signals==0,"unrelated page idle");
+    append("[desktop-notifications] received turn-complete conversationId=A rendererWindowFocused=false turnId=T1");
+    append("[desktop-notifications] received turn-complete conversationId=A rendererWindowFocused=false turnId=T1");
+    pump(1450);
+    Check(audio.HasWork&&signals==1,"background completion while another session runs");
+    append("[electron-message-handler] chatgpt_conversation_refetch_completed conversationId=C statusAfter=idle");
+    pump(1450);
+    Check(!audio.HasWork&&signals==2&&rows.Count==4,"second session finished");
+    Check(!audio.Event(new TaskEntry(DateTime.UtcNow,"done","","T1"){Session="A"},true),"duplicate from session log");
+   }
+  }finally{if(File.Exists(Path.Combine(dir,"codex-desktop-example.log")))File.Delete(Path.Combine(dir,"codex-desktop-example.log"));Directory.Delete(dir);}
+  var settings=new Settings{Mode=1,CompletionSound=false};
+  using(var meter=Meter.Example(settings)){
+   try{
+    var watcher=Get<CompletionWatch>(meter,"completion");
+    Run(meter,"AcceptEvent",new TaskEntry(DateTime.UtcNow,"start","开始","test"));
+    settings.Mode=2;settings.Tab=2;
+    Run(meter,"AcceptEvent",new TaskEntry(DateTime.UtcNow,"file","查看文件"));
+    Check(watcher.HasWork&&!meter.Visible,"hidden muted running");
+    Run(meter,"AcceptEvent",new TaskEntry(DateTime.UtcNow,"done","完成","test"));
+    settings.Mode=3;meter.LayoutCard();
+    Check(!watcher.HasWork&&Get<List<TaskEntry>>(meter,"trace").Count==3,"retained history across views");
+   }finally{meter.Stop();}
+  }
+ }
  static void TaskTests(){
+  BackgroundTests();
   var starts=new HostStarts();
   Check(!starts.Update(new int[0])&&starts.Update(new[]{7})&&!starts.Update(new[]{7,7})&&starts.Update(new[]{8})&&!starts.Update(new int[0])&&starts.Update(new[]{9}),"launch and restart");
   var begin=DateTime.UtcNow.AddSeconds(-1);
@@ -210,10 +259,10 @@ static class Smoke {
     var modes=(ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[0];
     Check(modes.DropDownItems.Count==4&&modes.DropDownItems[3].Text=="监控","monitor menu");
     var t=DateTime.Today.AddHours(10).AddMinutes(18);
-    m.AddTrace(new TaskEntry(t,"file","查看  README.md"));
-    m.AddTrace(new TaskEntry(t.AddSeconds(5),"file","新增  Notes.md"));
+    m.AddTrace(new TaskEntry(t,"start","开始处理任务"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(5),"file","查看  README.md"));
     m.AddTrace(new TaskEntry(t.AddSeconds(18),"file","修改  Completion.cs"));
-    m.AddTrace(new TaskEntry(t.AddSeconds(23),"file","移动  Notes.md → docs/Notes.md"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(23),"done","任务已完成"));
     Save(m,"monitor");
     m.online=Free(43200,28);m.sampleHour=2;cfg.Theme=0;m.LayoutCard();Save(m,"polar");
     Run(m,"ChooseView",2);Check(cfg.Mode==2&&cfg.Tab==2,"monitor to history");

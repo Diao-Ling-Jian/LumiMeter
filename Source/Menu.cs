@@ -67,7 +67,7 @@ partial class Meter {
   foreach(int minutes in new[]{15,25,45,60}){int n=minutes;Item(focus,n+"分钟",()=>FocusTimer(n));}
   if(focusEnd>DateTime.UtcNow)Item(focus,"结束计时",()=>FocusTimer(0));
   var sound=Item(m,"提示音").DropDownItems;
-  Item(sound,"启用提示音",()=>{cfg.CompletionSound=!cfg.CompletionSound;completion.Reset();Save();},cfg.CompletionSound);
+  Item(sound,"启用提示音",()=>{cfg.CompletionSound=!cfg.CompletionSound;completion.MutePending();Save();},cfg.CompletionSound);
   sound.Add(new ToolStripSeparator());
   Item(sound,"默认",()=>SelectSound(false),!cfg.UseImportedSound);
   if(cfg.UseImportedSound||(!Sample&&File.Exists(Tone.PathName)))
@@ -95,7 +95,7 @@ partial class Meter {
   Item(refresh,hand==null?"立即刷新":"立即刷新（退出手动）",RefreshNow);
   refresh.Add(new ToolStripSeparator());
   foreach(int sec in new[]{10,20,60}){int n=sec;Item(refresh,"前台每"+n+"秒查询",()=>{cfg.Interval=n;nextRead=DateTime.MinValue;Save();InvalidateContent();},cfg.Interval==n);}
-  Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
+  Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;StopFeed();completion.Reset();trace.Clear();traceOffset=0;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
   Item(data,"手动填写剩余百分比",Manual,hand!=null);
   Item(data,"选择官方 codex.exe…",PickCli);
   Item(data,"恢复内置组件",()=>{cfg.ChosenExe="";cli=DesktopCli.Bundled();processCli=null;ClearData();Save();},String.IsNullOrEmpty(cfg.ChosenExe));
@@ -104,7 +104,7 @@ partial class Meter {
   bool enabled=StartupLink.Enabled;
   Item(m,"登录待命",()=>{
    if(!StartupLink.Set(!enabled,StartupLink.PathName))MessageBox.Show("无法更改启动文件夹。可按 Win + R 输入 shell:startup，手动添加或移除LumiMeter快捷方式。","LumiMeter");
-   else {if(!enabled)Standby.Ensure();Notice("登录待命",enabled?"已关闭。下次需要手动打开 LumiMeter。":"已启用。ChatGPT 或 Codex 启动、重启时自动拉起。");}
+   else {Notice("登录待命",enabled?"已关闭。下次需要手动打开 LumiMeter。":"登录后在托盘待命，自动跟随 GPT 启动和重启。");}
   },enabled);
   m.Add(new ToolStripSeparator());
   Item(m,"编辑界面",EditSurface);

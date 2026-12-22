@@ -5,7 +5,9 @@ using System.Windows.Forms;
 
 namespace LumiMeter {
 partial class Meter {
- TaskFeed feed;
+ readonly Timer taskTimer=new Timer{Interval=200};
+ readonly HostStarts hosts=new HostStarts();
+ TaskFeed feed,desktopFeed;
  readonly List<TaskEntry> trace=new List<TaskEntry>();
  int traceOffset;
  const int RowsVisible=4;
@@ -13,10 +15,10 @@ partial class Meter {
   if(trace.Count==0)return;
   modal=true;
   try{
-   using(var dialog=new Form{Text="文件动态 · 本地记录",StartPosition=FormStartPosition.CenterScreen,TopMost=true,
+   using(var dialog=new Form{Text="任务与文件 · 本地记录",StartPosition=FormStartPosition.CenterScreen,TopMost=true,
      ShowInTaskbar=false,BackColor=block,Padding=new Padding(Pixels(16)),ClientSize=new Size(Pixels(480),Pixels(340))})
    using(var box=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=block,ForeColor=ink,
-     ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Font=Font,AccessibleName="最近文件动态"}){
+     ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Font=Font,AccessibleName="最近任务与文件"}){
     var text=new System.Text.StringBuilder();
     foreach(var entry in trace)text.AppendLine(entry.Utc.ToLocalTime().ToString("HH:mm:ss")+"   "+entry.Text).AppendLine();
     box.Text=text.ToString();dialog.Controls.Add(box);Desktop.TitleBar(dialog,!Pale);
@@ -26,22 +28,29 @@ partial class Meter {
    }
   }finally{modal=false;}
  }
- void StopFeed(){if(feed!=null)feed.Dispose();feed=null;}
+ void StopFeed(){
+  if(feed!=null)feed.Dispose();feed=null;
+  if(desktopFeed!=null)desktopFeed.Dispose();desktopFeed=null;
+ }
+ void AcceptEvent(TaskEntry entry){
+  if(!cfg.Local)return;
+  if(entry.Kind=="file"||completion.Event(entry,cfg.CompletionSound))AddTrace(entry);
+ }
+ void HostsChanged(int[] ids){
+  if(!hosts.Update(ids))return;
+  lastSeen=IntPtr.Zero;nextRead=DateTime.MinValue;wasActive=false;
+  if(!Visible)tick.Interval=200;
+ }
  void PollTasks(){
-  bool show=cfg.Mode==3;
-  if(!show&&trace.Count>0){trace.Clear();traceOffset=0;}
-  if(!cfg.Local||(!show&&!cfg.CompletionSound)){
-   if(feed!=null){StopFeed();completion.Reset();}
-  }else{
+  if(cfg.Local){
    if(feed==null)feed=new TaskFeed();
    if(!feed.Connected)feed.Connect(Logs.SessionRoot);
-   feed.Poll(show,Post,entry=>{
-    if(!cfg.Local)return;
-    completion.Event(entry,cfg.CompletionSound);
-    if(cfg.Mode==3&&entry.Kind=="file")AddTrace(entry);
-   });
+   feed.Poll(true,Post,AcceptEvent);
+   if(desktopFeed==null)desktopFeed=new TaskFeed(true);
+   if(!desktopFeed.Connected)desktopFeed.Connect(DesktopEvents.Root);
+   desktopFeed.Poll(false,Post,AcceptEvent);
   }
-  if(cfg.CompletionSound)completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound);
+  completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound);
  }
  internal void AddTrace(TaskEntry entry){
   trace.Add(entry);
@@ -74,14 +83,14 @@ partial class Meter {
   Desktop.Card(g,17,54,352,46,CardRadius,Glass,Color.FromArgb(30,ink));
   MonitorQuota(g,false);
   Desktop.Card(g,17,107,352,134,CardRadius,Glass,Color.FromArgb(30,ink));
-  Caption(g,"文件动态  ›",30,113,95,ink,13,true);
-  string source=Sample?"示例":!cfg.Local?"本地记录已关":feed!=null&&feed.Connected?"本地会话":"本地记录未连接";
+  Caption(g,"任务与文件  ›",30,113,128,ink,13,true);
+  string source=Sample?"示例":!cfg.Local?"窗口检测":(feed!=null&&feed.Connected)||(desktopFeed!=null&&desktopFeed.Connected)?"本地监听":"本地记录未连接";
   string status=traceOffset>0?"回看 · "+traceOffset:completion.HasWork?"处理中":source;
   Caption(g,status,208,113,147,accent,11,false,2);
   Line(g,30,137,355,137,Color.FromArgb(95,rail));
   if(trace.Count==0){
-   Caption(g,"等待文件操作",40,162,306,hint,13,true,1);
-   Caption(g,cfg.Local?"查看、修改和移动记录会显示在这里":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
+   Caption(g,"等待任务或文件操作",40,162,306,hint,13,true,1);
+   Caption(g,cfg.Local?"任务开始、结束和文件操作会显示在这里":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
    return;
   }
   int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);

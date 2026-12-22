@@ -27,7 +27,10 @@ internal sealed class CompletionWatch:IDisposable {
  readonly HashSet<IntPtr> busyWindows=new HashSet<IntPtr>();
  readonly HashSet<IntPtr> tracked=new HashSet<IntPtr>();
  readonly HashSet<string> seen=new HashSet<string>();
- readonly HashSet<string> running=new HashSet<string>();
+ readonly Dictionary<string,string> running=new Dictionary<string,string>();
+ readonly Dictionary<string,DateTime> ended=new Dictionary<string,DateTime>();
+ internal Action<int[]> HostsChanged;
+ internal Action<TaskEntry> WindowEvent;
  readonly List<System.Windows.Forms.Timer> scheduled=new List<System.Windows.Forms.Timer>();
  readonly Action notify;
  internal bool HasWork{get{return state.Busy||running.Count>0;}}
@@ -50,36 +53,48 @@ internal sealed class CompletionWatch:IDisposable {
   selected=wave;
  }
  internal void Reset(){
-  epoch++;tracked.Clear();busyWindows.Clear();running.Clear();seen.Clear();state=new CompletionState();next=nextScan=ignoreUntil=uiCooldown=0;
+  epoch++;tracked.Clear();busyWindows.Clear();running.Clear();ended.Clear();seen.Clear();state=new CompletionState();next=nextScan=ignoreUntil=uiCooldown=0;
+  MutePending();
+ }
+ internal void MutePending(){
   foreach(var timer in scheduled)timer.Dispose();scheduled.Clear();
   if(player!=null)player.Stop();
  }
  internal static int Remaining(DateTime stamp,DateTime now){
   return Math.Max(1,Math.Min(1000,(int)Math.Ceiling(1000-(now-stamp).TotalMilliseconds)));
  }
- internal void Event(TaskEntry entry,bool enabled){
-  string id=entry.Turn==""?entry.Utc.Ticks.ToString():entry.Turn;
+ internal bool Event(TaskEntry entry,bool enabled){
+  string turn=entry.Turn;
+  string key=entry.Session!=""?entry.Session:turn!=""?turn:"default";
+  string id=turn!=""?turn:key+":"+entry.Utc.Ticks;
   long now=watch.ElapsedMilliseconds;
-  if(entry.Kind=="start"){
-   if(!seen.Contains(id))running.Add(id);
-   lastBusy=now;return;
+  DateTime end;
+  if(seen.Contains(id)||(ended.TryGetValue(key,out end)&&entry.Utc<=end))return false;
+  string current;
+  bool active=running.TryGetValue(key,out current);
+  if(entry.Kind=="start"||entry.Kind=="active"){
+   if(!active||turn!="")running[key]=turn;
+   lastBusy=now;
+   return !active;
   }
-  if(entry.Kind!="done"&&entry.Kind!="cancel")return;
-  if(seen.Contains(id))return;
-  if(seen.Count>=512)seen.Clear();
-  seen.Add(id);if(entry.Turn=="")running.Clear();else running.Remove(id);
-  // Discard a UIA result that was already in flight for this turn.
+  if(entry.Kind=="idle"&&(!active||current!=""))return false;
+  if(entry.Kind!="done"&&entry.Kind!="idle"&&entry.Kind!="cancel")return false;
+  if(active&&current!=""&&turn!=""&&turn!=current)return false;
+  if(!active&&ended.TryGetValue(key,out end)&&(entry.Utc-end).TotalSeconds<2&&entry.Session!=""&&turn=="")return false;
+  if(seen.Count>=1024)seen.Clear();
+  if(ended.Count>=512)ended.Clear();
+  seen.Add(id);ended[key]=entry.Utc;running.Remove(key);
   epoch++;busyWindows.Clear();state=new CompletionState();
-  bool duplicate=now<uiCooldown;
-  ignoreUntil=now+2200;
-  if(!enabled||entry.Kind!="done"||duplicate||DateTime.UtcNow-entry.Utc>TimeSpan.FromSeconds(30))return;
-  Schedule(entry.Utc);
+  bool duplicate=!active&&now<uiCooldown;
+  ignoreUntil=now+1800;
+  if(enabled&&entry.Kind!="cancel"&&!duplicate&&DateTime.UtcNow-entry.Utc<=TimeSpan.FromSeconds(30))Schedule(entry.Utc);
+  return !duplicate;
  }
  internal void Poll(IntPtr active,Action<Action> post,bool enabled){
   long now=watch.ElapsedMilliseconds;
   if(pending||now<next)return;
   next=now+350;
-  if(now-lastBusy>1800000)running.Clear();
+  if(now-lastBusy>86400000)running.Clear();
   if(now<ignoreUntil)return;
   bool scan=now>=nextScan;
   if(scan)nextScan=now+1800;
@@ -101,17 +116,23 @@ internal sealed class CompletionWatch:IDisposable {
      pending=false;
      if(epoch!=ticket)return;
      tracked.Clear();tracked.UnionWith(results.Keys);
+     if(scan&&HostsChanged!=null)HostsChanged(results.Keys.Select(Native.Pid).Distinct().ToArray());
+     // Switching pages can replace a stop button with a send button. An active
+     // session has its own completion signal and must not be ended by that change.
+     if(running.Count>0){state=new CompletionState();busyWindows.Clear();return;}
      long stamp=watch.ElapsedMilliseconds;
      busyWindows.RemoveWhere(h=>!results.ContainsKey(h));
      foreach(var pair in results)if(pair.Value==1)busyWindows.Add(pair.Key);
      if(busyWindows.Count==0){state=new CompletionState();return;}
      int combined=results.Values.Contains(1)?1:busyWindows.All(h=>results[h]==0)?0:-1;
      if(combined==1){
+      if(!state.Busy&&WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"start","窗口检测到任务开始"));
       lastBusy=stamp;
      }
      if(state.Observe(combined,stamp)&&running.Count==0){
       busyWindows.Clear();
       uiCooldown=ignoreUntil=stamp+2200;
+      if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done","窗口已恢复就绪"));
       if(enabled)notify();
      }
     });

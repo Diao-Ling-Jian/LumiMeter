@@ -12,11 +12,11 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 namespace LumiMeter {
 internal sealed class TaskEntry {
  internal DateTime Utc;
- internal string Kind,Text,Turn;
+ internal string Kind,Text,Turn,Session="";
  internal TaskEntry(DateTime utc,string kind,string text,string turn=""){
   Utc=utc;Kind=kind;Text=text;Turn=turn;
  }
- // Only public progress and explicitly allowed activity metadata reach the panel.
+ // Only lifecycle and file metadata reach the panel.
  internal static List<TaskEntry> Parse(string line,DateTime since,bool show){
   var entries=new List<TaskEntry>();
   if(line.Length>2097152||line.IndexOf("\"event_msg\"",StringComparison.Ordinal)<0)return entries;
@@ -49,6 +49,9 @@ internal sealed class TaskFeed:IDisposable {
  readonly ConcurrentDictionary<string,byte> dirty=new ConcurrentDictionary<string,byte>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,long> offsets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
  readonly DateTime since=DateTime.UtcNow;
+ readonly bool desktop;
+ readonly string filter;
+ internal TaskFeed(bool desktopLog=false){desktop=desktopLog;filter=desktop?"codex-desktop*.log":"*.jsonl";}
  FileSystemWatcher watcher;
  bool busy;
  volatile bool closed;
@@ -61,7 +64,7 @@ internal sealed class TaskFeed:IDisposable {
   retry=DateTime.UtcNow.AddSeconds(4);
   try{
    if(!Directory.Exists(root))return;
-   watcher=new FileSystemWatcher(root,"*.jsonl"){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.LastWrite|NotifyFilters.Size};
+   watcher=new FileSystemWatcher(root,filter){IncludeSubdirectories=true,NotifyFilter=NotifyFilters.FileName|NotifyFilters.LastWrite|NotifyFilters.Size};
    watcher.Changed+=Changed;watcher.Created+=Changed;watcher.Renamed+=Changed;
    directory=root;
    watcher.Error+=(s,e)=>{reconnect=true;};
@@ -78,10 +81,10 @@ internal sealed class TaskFeed:IDisposable {
   }
   if(DateTime.UtcNow<nextDiscover)return;
   nextDiscover=DateTime.UtcNow.AddSeconds(5);
-  foreach(var day in new[]{DateTime.Today,DateTime.UtcNow.Date}.Distinct()){
+  foreach(var day in new[]{DateTime.Today,DateTime.UtcNow.Date,DateTime.Today.AddDays(-1),DateTime.UtcNow.Date.AddDays(-1)}.Distinct()){
    var folder=new DirectoryInfo(Path.Combine(directory,day.ToString("yyyy/MM/dd",CultureInfo.InvariantCulture)));
    if(!folder.Exists)continue;
-   foreach(var file in folder.EnumerateFiles("*.jsonl").Where(f=>f.LastWriteTimeUtc>=since).OrderByDescending(f=>f.LastWriteTimeUtc).Take(24))
+   foreach(var file in folder.EnumerateFiles(filter).Where(f=>f.LastWriteTimeUtc>=since).OrderByDescending(f=>f.LastWriteTimeUtc).Take(24))
     if(!offsets.ContainsKey(file.FullName))dirty[file.FullName]=0;
   }
  }
@@ -90,7 +93,7 @@ internal sealed class TaskFeed:IDisposable {
   var result=new List<TaskEntry>();
   using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
    long pos,end=f.Length;
-   if(!offsets.ContainsKey(path)&&end>0){
+   if(!desktop&&!offsets.ContainsKey(path)&&end>0){
     byte[] prefix=new byte[(int)Math.Min(2048,end)];
     int count=f.Read(prefix,0,prefix.Length);
     string header=Encoding.UTF8.GetString(prefix,0,count).Split('\n')[0];
@@ -107,9 +110,23 @@ internal sealed class TaskFeed:IDisposable {
    var bytes=new byte[(int)(end-pos)];
    int n=0,got;
    while(n<bytes.Length&&(got=f.Read(bytes,n,bytes.Length-n))>0)n+=got;
+   string session=Path.GetFileNameWithoutExtension(path);
+   Guid guid;
+   if(session.Length>=36&&Guid.TryParse(session.Substring(session.Length-36),out guid))session=guid.ToString();
    int start=0;
    for(int i=0;i<n;i++)if(bytes[i]==10){
-    if(!cut)result.AddRange(TaskEntry.Parse(Encoding.UTF8.GetString(bytes,start,i-start),since,show));
+    if(!cut){
+     string line=Encoding.UTF8.GetString(bytes,start,i-start);
+     if(desktop){
+      var entry=DesktopEvents.Parse(line,since);
+      if(entry!=null)result.Add(entry);
+     }else{
+      foreach(var entry in TaskEntry.Parse(line,since,show)){
+       entry.Session=session;
+       result.Add(entry);
+      }
+     }
+    }
     cut=false;start=i+1;
    }
    if(offsets.Count>=128&&!offsets.ContainsKey(path))offsets.Remove(offsets.Keys.First());

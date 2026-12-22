@@ -19,7 +19,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // Default release increment is 0.1 unless another version is requested.
- internal const string Version="1.3Pre-2",NumericVersion="1.3.0.2";
+ internal const string Version="1.3",NumericVersion="1.3.0.3";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {
@@ -118,7 +118,7 @@ static class StartupLink {
    try{
     link=t.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{target});
     var props=new[]{"TargetPath","Arguments","WorkingDirectory","Description"};
-    var values=new[]{Application.ExecutablePath,"--standby",Application.StartupPath,"LumiMeter · 在 ChatGPT 前台显示用量浮窗"};
+    var values=new[]{Application.ExecutablePath,"--watch",Application.StartupPath,"LumiMeter · 在 ChatGPT 前台显示用量浮窗"};
     for(int i=0;i<props.Length;i++)link.GetType().InvokeMember(props[i],BindingFlags.SetProperty,null,link,new object[]{values[i]});
     link.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
    }finally{if(link!=null)Marshal.FinalReleaseComObject(link);Marshal.FinalReleaseComObject(shell);}
@@ -148,7 +148,7 @@ static class Native {
   bundled=null;if(h==IntPtr.Zero)return false;
   try{using(var proc=Process.GetProcessById(Pid(h))){
     var name=proc.ProcessName.ToLowerInvariant();
-    if(name!="chatgpt"&&name!="codex"&&name!="openai.chatgpt")return false;
+    if(name!="chatgpt"&&name!="codex"&&name!="codex++"&&name!="openai.chatgpt")return false;
     try{bundled=DesktopCli.FromProcessDir(Path.GetDirectoryName(proc.MainModule.FileName));}catch{}
     return true;
   }}catch{return false;}
@@ -158,7 +158,7 @@ static class Native {
  internal static IntPtr[] Hosts(){
   var hosts=new System.Collections.Generic.List<IntPtr>();
   var ids=new System.Collections.Generic.HashSet<int>();
-  foreach(var name in new[]{"ChatGPT","Codex","OpenAI.ChatGPT"})
+  foreach(var name in new[]{"ChatGPT","Codex","Codex++","OpenAI.ChatGPT"})
    foreach(var p in Process.GetProcessesByName(name))using(p)ids.Add(p.Id);
   EnumWindows((h,unused)=>{
    if(IsWindowVisible(h)&&ids.Contains(Pid(h)))hosts.Add(h);
