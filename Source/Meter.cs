@@ -114,7 +114,7 @@ partial class Meter:Form {
   if(first&&!silent){
    bool ok=StartupLink.Set(true,StartupLink.PathName);
    cfg.Save();
-   Notice(BuildInfo.Title+" 已就绪",ok?"已启用登录时待命。切换到 ChatGPT 查看，右键托盘图标可关闭自启。":"未能启用登录待命，可在托盘菜单中重试。");
+   Notice(BuildInfo.Title+" 已就绪",ok?"已启用登录待命。退出后由 LumiStandby 等待 GPT 重启，可在托盘取消。":"未能启用登录待命，可在托盘菜单中重试。");
   }else if(!silent)Notice(BuildInfo.Title+" 已运行","打开 ChatGPT 自动显示。右键托盘图标可设置位置。");
   cli=DesktopCli.Bundled();
   taskTimer.Tick+=(s,e)=>{if(!finished)PollTasks();};
@@ -313,7 +313,7 @@ static class Program {
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
   bool silent=args.Contains("--standby")||args.Contains("--watch");
   bool firstOwner;
-  using(var single=new System.Threading.Mutex(true,@"Local\IrisMeterDesktop_V2",out firstOwner)){
+  using(var single=new System.Threading.Mutex(true,ExitWatch.MainMutex,out firstOwner)){
    if(!firstOwner){if(!silent)MessageBox.Show(BuildInfo.Title+" 已在托盘中运行。请右键托盘仪表盘图标打开菜单。","LumiMeter");return;}
    bool first;var conf=Settings.Read(out first);
    using(var meter=new Meter(conf)){try{meter.Start(first,silent);Application.Run();}finally{meter.Stop();}}

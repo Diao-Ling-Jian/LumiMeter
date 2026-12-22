@@ -10,7 +10,11 @@ using System.Windows.Forms;
 using System.Reflection;
 using System.Globalization;
 
+#if STANDBY
+[assembly:AssemblyTitle("LumiStandby · GPT 启动待命")]
+#else
 [assembly:AssemblyTitle(LumiMeter.BuildInfo.Title)]
+#endif
 [assembly:AssemblyProduct("LumiMeter")]
 [assembly:AssemblyInformationalVersion(LumiMeter.BuildInfo.Version)]
 [assembly:AssemblyVersion(LumiMeter.BuildInfo.NumericVersion)]
@@ -19,7 +23,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // Default release increment is 0.1 unless another version is requested.
- internal const string Version="1.3",NumericVersion="1.3.0.3";
+ internal const string Version="1.3",NumericVersion="1.3.0.4";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {
@@ -58,7 +62,8 @@ public partial class Settings {
  public int SoundVolume=100;
  public bool CompletionSound=true,UseImportedSound=false;
  public bool Snap=true,Lock=false,Online=true,Local=true,ResetNotice=true;
- public string ChosenExe="";
+ public string ChosenExe="",WatchFolder="";
+ public bool WatchFiles=true;
  public Position Follow=new Position(),Free=new Position();
  public static string Folder {get{return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LumiMeter");}}
  static void ImportLegacy(){

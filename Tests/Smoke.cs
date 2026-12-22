@@ -202,11 +202,64 @@ static class Smoke {
    }finally{meter.Stop();}
   }
  }
+ static void WorkspaceTests(){
+  string dir=Path.Combine(Path.GetTempPath(),"LumiIO-"+Guid.NewGuid().ToString("N"));
+  Directory.CreateDirectory(dir);
+  string file=Path.Combine(dir,"笔记.txt"),moved=Path.Combine(dir,"归档.txt"),picture=Path.Combine(dir,"图像.png");
+  var cfg=new Settings{Mode=3,Theme=1,WatchFolder=dir,WatchFiles=true,Local=true};
+  try{
+   File.WriteAllText(file,"demo");
+   using(var image=new Bitmap(8,8))image.Save(picture,ImageFormat.Png);
+   using(var meter=Meter.Example(cfg)){
+    try{
+     meter.scale=1.5f;meter.sampleHour=12;meter.LayoutCard();
+     Run(meter,"PollFolder");
+     var watch=Get<WorkspaceFeed>(meter,"workspace");
+     Check(watch!=null&&SpinWait.SpinUntil(()=>watch.Ready,4000),"watch directory");
+     var entries=Get<List<TaskEntry>>(meter,"trace");
+     Action<int> pump=ms=>{
+      var sw=Stopwatch.StartNew();
+      while(sw.ElapsedMilliseconds<ms){Run(meter,"PollFolder");Thread.Sleep(20);}
+     };
+     pump(380);Check(entries.Count==0,"no phantom access");
+     File.ReadAllText(file);
+     pump(680);
+     using(var image=Image.FromFile(picture))Check(image.Width==8,"image open");
+     pump(680);
+     Console.WriteLine("Read signals: "+String.Join(", ",entries.Select(e=>e.Text)));
+     File.AppendAllText(file," addition");pump(580);
+     Check(entries.Any(e=>e.Text.Contains("修改  笔记.txt")),"real modification");
+     File.Move(file,moved);pump(580);
+     Check(entries.Any(e=>e.Text.Contains("笔记.txt → 归档.txt")),"real rename");
+     Console.WriteLine("Directory panel: "+String.Join(", ",entries.Select(e=>e.Text)));
+     Save(meter,"workspace");
+     File.Delete(moved);pump(580);
+     Check(entries.Any(e=>e.Text.Contains("删除  归档.txt")),"real deletion");
+     File.WriteAllText(file,"new");pump(580);
+     Check(entries.Any(e=>e.Text.Contains("新增  笔记.txt")),"real creation");
+    }finally{meter.Stop();}
+   }
+  }finally{
+   foreach(var name in new[]{file,moved,picture})if(File.Exists(name))File.Delete(name);
+   Directory.Delete(dir);
+  }
+  int round=0,launch=0;
+  bool ok=ExitWatch.Watch(new[]{5},()=>round==0?new[]{5}:round==1?new int[0]:new[]{8},()=>round<4,()=>round++,()=>launch++);
+  Check(ok&&launch==1&&round==2,"wait for restart without reopening immediately");
+  Check(!ExitWatch.Watch(new int[0],()=>new[]{7},()=>false,()=>{},()=>launch++)&&launch==1,"disabled watcher");
+ }
  static void TaskTests(){
+  WorkspaceTests();
   BackgroundTests();
   var starts=new HostStarts();
   Check(!starts.Update(new int[0])&&starts.Update(new[]{7})&&!starts.Update(new[]{7,7})&&starts.Update(new[]{8})&&!starts.Update(new int[0])&&starts.Update(new[]{9}),"launch and restart");
   var begin=DateTime.UtcNow.AddSeconds(-1);
+  string ocr=new JavaScriptSerializer().Serialize(new{timestamp=DateTime.UtcNow.ToString("o"),type="response_item",payload=new{type="function_call",name="ocr_image",arguments="{\"image_path\":\"data/page.png\"}"}});
+  Check(TaskEntry.Parse(ocr,begin,true).Single().Text=="识别  page.png","ocr tool event");
+  Check(TaskEntry.Parse(ocr,begin,false).Count==0,"ignore tool events for notifications");
+  Check(TaskEntry.Parse(EventLine(new{type="view_image_tool_call",path="doc.png"}),begin,true).Single().Text=="查看  doc.png","image tool");
+  var patch=EventLine(new{type="patch_apply_end",changes=new{report=new{type="update"}}});
+  Check(TaskEntry.Parse(patch,begin,true).Single().Text=="修改  report","patch event");
   string change=EventLine(new{type="item_completed",item=new{type="FileChange",status="completed",changes=new{demo=new{type="update",unified_diff="hidden"}}}});
   Check(TaskEntry.Parse(change,begin,true).Single().Text=="修改  demo","file label only");
   Check(TaskEntry.Parse(change,begin,false).Count==0,"monitor disabled");

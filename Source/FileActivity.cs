@@ -9,7 +9,7 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 namespace LumiMeter {
 internal static class FileActivity {
  static readonly Regex command=new Regex(
-  @"(?:^|[;\r\n|&])\s*(?<verb>Get-Content|Set-Content|Add-Content|Out-File|Move-Item|Rename-Item|Remove-Item|Copy-Item|New-Item|Import-Csv|Export-Csv|Get-FileHash|Get-Item|cat|mv|cp|rm|type|move|copy|ren)\s+"+
+  @"(?:^|[;\r\n|&])\s*(?<verb>tesseract|Get-Content|Set-Content|Add-Content|Out-File|Move-Item|Rename-Item|Remove-Item|Copy-Item|New-Item|Import-Csv|Export-Csv|Get-FileHash|Get-Item|cat|mv|cp|rm|type|move|copy|ren)\s+"+
   @"(?:(?:-LiteralPath|-Path|-FilePath|-Force|-Raw|--)\s+)*(?<src>""[^""\r\n]+""|'[^'\r\n]+'|[^\s;|&]+)"+
   @"(?:\s+(?:(?:-Destination|-NewName)\s+)?(?<dst>""[^""\r\n]+""|'[^'\r\n]+'|[^\s;|&]+))?",
   RegexOptions.IgnoreCase|RegexOptions.CultureInvariant,TimeSpan.FromMilliseconds(80));
@@ -32,6 +32,7 @@ internal static class FileActivity {
    foreach(Match m in command.Matches(text)){
     string verb="查看";
     switch(m.Groups["verb"].Value.ToLowerInvariant()){
+     case "tesseract":verb="识别";break;
      case "move-item":case "move":case "mv":verb="移动";break;
      case "rename-item":case "ren":verb="重命名";break;
      case "copy-item":case "copy":case "cp":verb="复制";break;
@@ -58,7 +59,8 @@ internal static class FileActivity {
     string dest=Decode.Str(info,"move_path"),op=Decode.Str(info,"type").ToLowerInvariant();
     Emit(list,time,dest!=""?"移动":op=="add"?"新增":op=="delete"?"删除":"修改",pair.Key,dest,failed);
    }
-  }else if(kind=="ImageView"||kind=="FileRead")Emit(list,time,"查看",Decode.Str(item,"path"),"",failed);
+  }else if(kind=="OCR"||kind=="ImageRecognition")Emit(list,time,"识别",Decode.Str(item,"path"),"",failed);
+  else if(kind=="ImageView"||kind=="FileRead")Emit(list,time,"查看",Decode.Str(item,"path"),"",failed);
   else if(kind=="CommandExecution"){
    var parsed=Decode.V(item,"parsed_cmd") as IList;
    if(parsed!=null)foreach(var raw in parsed){
@@ -71,14 +73,24 @@ internal static class FileActivity {
     var args=Decode.V(item,"command") as IList;
     Shell(list,time,args==null?Decode.Str(item,"command"):String.Join(" ",CommandArgs(args)),failed);
    }
-  }else if(kind=="McpToolCall"){
-   var args=Decode.Obj(item,"arguments");
-   string path=Decode.Str(args,"path");
-   switch(Decode.Str(item,"tool")){
-    case "read_file":case "view_image":case "read_text_file":Emit(list,time,"查看",path,"",failed);break;
-    case "edit_file":case "write_file":Emit(list,time,"写入",path,"",failed);break;
-    case "move_file":Emit(list,time,"移动",Decode.Str(args,"source"),Decode.Str(args,"destination"),failed);break;
-   }
+  }else if(kind=="McpToolCall")AppendTool(list,item,time,failed);
+ }
+ internal static void AppendTool(List<TaskEntry> list,Map item,DateTime time,bool failed){
+  string tool=Decode.Str(item,"tool");
+  if(tool=="")tool=Decode.Str(item,"name");
+  int sep=tool.LastIndexOf("__",StringComparison.Ordinal);
+  if(sep>=0)tool=tool.Substring(sep+2);
+  Map args=Decode.Obj(item,"arguments");
+  string raw=Decode.Str(item,"arguments");
+  if(args==null&&raw.Length>0&&raw.Length<65536&&raw.TrimStart().StartsWith("{"))args=Decode.Json(raw);
+  if(args==null)return;
+  string path=new[]{"path","file_path","image_path","file","input_path"}.Select(k=>Decode.Str(args,k)).FirstOrDefault(v=>v!="");
+  switch(tool.ToLowerInvariant()){
+   case "read_file":case "open_file":case "view_image":case "read_text_file":case "read_image":Emit(list,time,"查看",path,"",failed);break;
+   case "ocr":case "ocr_image":case "recognize_text":case "recognize_image":case "extract_text":Emit(list,time,"识别",path,"",failed);break;
+   case "edit_file":case "write_file":Emit(list,time,"写入",path,"",failed);break;
+   case "move_file":Emit(list,time,"移动",Decode.Str(args,"source"),Decode.Str(args,"destination"),failed);break;
+   case "exec_command":Shell(list,time,Decode.Str(args,"cmd"),failed);break;
   }
  }
 }

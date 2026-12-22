@@ -8,6 +8,29 @@ partial class Meter {
  readonly Timer taskTimer=new Timer{Interval=200};
  readonly HostStarts hosts=new HostStarts();
  TaskFeed feed,desktopFeed;
+ WorkspaceFeed workspace;
+ DateTime folderRetry;
+ string automatic;
+ string FolderPath{
+  get{
+   if(!String.IsNullOrWhiteSpace(cfg.WatchFolder))return cfg.WatchFolder;
+   return automatic??(automatic=WorkspaceFeed.DefaultFolder());
+  }
+ }
+ void StopFolder(){
+  if(workspace!=null)workspace.Dispose();
+  workspace=null;folderRetry=DateTime.MinValue;
+ }
+ void PollFolder(){
+  if(!cfg.Local||!cfg.WatchFiles)return;
+  if(workspace==null&&DateTime.UtcNow>=folderRetry){
+   folderRetry=DateTime.UtcNow.AddSeconds(10);
+   try{if(FolderPath!="")workspace=new WorkspaceFeed(FolderPath);}
+   catch(Exception){automatic=null;}
+   InvalidateContent();
+  }
+  if(workspace!=null)workspace.Drain(AddTrace);
+ }
  readonly List<TaskEntry> trace=new List<TaskEntry>();
  int traceOffset;
  const int RowsVisible=4;
@@ -29,6 +52,7 @@ partial class Meter {
   }finally{modal=false;}
  }
  void StopFeed(){
+  StopFolder();
   if(feed!=null)feed.Dispose();feed=null;
   if(desktopFeed!=null)desktopFeed.Dispose();desktopFeed=null;
  }
@@ -42,6 +66,7 @@ partial class Meter {
   if(!Visible)tick.Interval=200;
  }
  void PollTasks(){
+  PollFolder();
   if(cfg.Local){
    if(feed==null)feed=new TaskFeed();
    if(!feed.Connected)feed.Connect(Logs.SessionRoot);
@@ -53,6 +78,7 @@ partial class Meter {
   completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound);
  }
  internal void AddTrace(TaskEntry entry){
+  if(entry.Kind=="file"&&trace.Exists(x=>x.Kind=="file"&&x.Text==entry.Text&&Math.Abs((entry.Utc-x.Utc).TotalMilliseconds)<700))return;
   trace.Add(entry);
   if(trace.Count>100)trace.RemoveAt(0);
   ScrollTrace(traceOffset==0?0:1);
@@ -85,18 +111,19 @@ partial class Meter {
   Desktop.Card(g,17,107,352,134,CardRadius,Glass,Color.FromArgb(30,ink));
   Caption(g,"任务与文件  ›",30,113,128,ink,13,true);
   string source=Sample?"示例":!cfg.Local?"窗口检测":(feed!=null&&feed.Connected)||(desktopFeed!=null&&desktopFeed.Connected)?"本地监听":"本地记录未连接";
+  if(!Sample&&cfg.Local&&cfg.WatchFiles)source=workspace==null?"请选择监控目录":!workspace.Ready?"正在索引目录":workspace.Limited?"目录 · 部分监听":"目录监听中";
   string status=traceOffset>0?"回看 · "+traceOffset:completion.HasWork?"处理中":source;
   Caption(g,status,208,113,147,accent,11,false,2);
   Line(g,30,137,355,137,Color.FromArgb(95,rail));
   if(trace.Count==0){
    Caption(g,"等待任务或文件操作",40,162,306,hint,13,true,1);
-   Caption(g,cfg.Local?"任务开始、结束和文件操作会显示在这里":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
+   Caption(g,cfg.Local?"在「数据 → 文件监控」选择工作目录":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
    return;
   }
   int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);
   for(int i=first;i<end;i++){
    var entry=trace[i];float y=143+23*(i-first);
-   Color marker=entry.Kind=="file"?secondary:entry.Kind=="cancel"?warn:entry.Kind=="done"?Hex(0x29b78b):accent;
+   Color marker=entry.Kind=="folder"?warn:entry.Kind=="file"?secondary:entry.Kind=="cancel"?warn:entry.Kind=="done"?Hex(0x29b78b):accent;
    Caption(g,entry.Utc.ToLocalTime().ToString("HH:mm:ss"),30,y,55,hint,10);
    Dot(g,92,y+10,2.7f,marker);
    string text=entry.Text;

@@ -96,6 +96,11 @@ partial class Meter {
   refresh.Add(new ToolStripSeparator());
   foreach(int sec in new[]{10,20,60}){int n=sec;Item(refresh,"前台每"+n+"秒查询",()=>{cfg.Interval=n;nextRead=DateTime.MinValue;Save();InvalidateContent();},cfg.Interval==n);}
   Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;StopFeed();completion.Reset();trace.Clear();traceOffset=0;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
+  var folderMenu=Item(data,"文件监控").DropDownItems;
+  Item(folderMenu,"监听工作目录",()=>{cfg.WatchFiles=!cfg.WatchFiles;if(cfg.WatchFiles)cfg.Local=true;StopFolder();Save();InvalidateContent();},cfg.Local&&cfg.WatchFiles);
+  Item(folderMenu,"选择工作目录…",PickFolder);
+  Item(folderMenu,"恢复自动选择",()=>{cfg.WatchFolder="";automatic=null;StopFolder();Save();InvalidateContent();});
+  Item(folderMenu,FolderPath==""?"尚未选择目录":FolderPath).Enabled=false;
   Item(data,"手动填写剩余百分比",Manual,hand!=null);
   Item(data,"选择官方 codex.exe…",PickCli);
   Item(data,"恢复内置组件",()=>{cfg.ChosenExe="";cli=DesktopCli.Bundled();processCli=null;ClearData();Save();},String.IsNullOrEmpty(cfg.ChosenExe));
@@ -104,14 +109,31 @@ partial class Meter {
   bool enabled=StartupLink.Enabled;
   Item(m,"登录待命",()=>{
    if(!StartupLink.Set(!enabled,StartupLink.PathName))MessageBox.Show("无法更改启动文件夹。可按 Win + R 输入 shell:startup，手动添加或移除LumiMeter快捷方式。","LumiMeter");
-   else {Notice("登录待命",enabled?"已关闭。下次需要手动打开 LumiMeter。":"登录后在托盘待命，自动跟随 GPT 启动和重启。");}
+   else {Notice("登录待命",enabled?"已关闭。下次需要手动打开 LumiMeter。":"退出后由 LumiStandby 等待 GPT 启动或重启。");}
   },enabled);
   m.Add(new ToolStripSeparator());
   Item(m,"编辑界面",EditSurface);
   Item(m,"连接详情",Diagnostics);
-  Item(m,"退出 LumiMeter",()=>Application.Exit());
+  Item(m,"退出 LumiMeter",()=>{
+   if(StartupLink.Enabled)try{ExitWatch.Arm();}
+   catch(Exception){
+    if(MessageBox.Show("待命启动失败。请检查同目录的 LumiStandby.exe。仍要退出吗？","LumiMeter",MessageBoxButtons.YesNo,MessageBoxIcon.Warning)!=DialogResult.Yes)return;
+   }
+   Application.Exit();
+  });
   new DesktopMenu(!Pale).Style(menu,Font,true);
   popup.Padding=new Padding(Pixels(3),Pixels(4),Pixels(3),Pixels(4));
+ }
+ void PickFolder(){
+  modal=true;
+  try{
+   using(var dlg=new FolderBrowserDialog{Description="选择工作目录。访问和修改可能来自其他应用，记录只保存在内存中。",SelectedPath=FolderPath,ShowNewFolderButton=false}){
+    if(dlg.ShowDialog()!=DialogResult.OK)return;
+    string folder=dlg.SelectedPath;
+    if(folder==Path.GetPathRoot(folder)){MessageBox.Show("请选择具体的工作文件夹。",BuildInfo.Title);return;}
+    StopFolder();cfg.WatchFolder=folder;cfg.WatchFiles=cfg.Local=true;trace.Clear();traceOffset=0;Save();PollFolder();InvalidateContent();
+   }
+  }finally{modal=false;}
  }
  void PickCli(){
   modal=true;

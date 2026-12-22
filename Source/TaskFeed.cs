@@ -19,7 +19,9 @@ internal sealed class TaskEntry {
  // Only lifecycle and file metadata reach the panel.
  internal static List<TaskEntry> Parse(string line,DateTime since,bool show){
   var entries=new List<TaskEntry>();
-  if(line.Length>2097152||line.IndexOf("\"event_msg\"",StringComparison.Ordinal)<0)return entries;
+  if(line.Length>2097152)return entries;
+  bool call=show&&line.Contains("\"response_item\"")&&line.Contains("\"function_call\"");
+  if(!call&&!line.Contains("\"event_msg\""))return entries;
   if(!show&&line.IndexOf("\"task_started\"",StringComparison.Ordinal)<0&&
      line.IndexOf("\"task_complete\"",StringComparison.Ordinal)<0&&
      line.IndexOf("\"task_failed\"",StringComparison.Ordinal)<0&&
@@ -27,10 +29,15 @@ internal sealed class TaskEntry {
   try{
    Map row=Decode.Json(line),p=Decode.Obj(row,"payload");
    DateTimeOffset stamp;
-   if(Decode.Str(row,"type")!="event_msg"||!DateTimeOffset.TryParse(Decode.Str(row,"timestamp"),CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out stamp))return entries;
+   if(!DateTimeOffset.TryParse(Decode.Str(row,"timestamp"),CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out stamp))return entries;
    DateTime time=stamp.UtcDateTime;
    if(time<since||time>DateTime.UtcNow.AddSeconds(3))return entries;
    string type=Decode.Str(p,"type"),id=Decode.Str(p,"turn_id"),root=Decode.Str(p,"root_turn_id");
+   if(Decode.Str(row,"type")!="event_msg"){
+    if(call&&Decode.Str(row,"type")=="response_item"&&type=="function_call")
+     FileActivity.AppendTool(entries,p,time,false);
+    return entries;
+   }
    if(root!=""&&root!=id&&type!="item_completed")return entries;
    if(type=="task_started"||type=="task_complete"||type=="turn_aborted"||type=="task_failed"){
     bool start=type=="task_started",done=type=="task_complete";
@@ -38,6 +45,9 @@ internal sealed class TaskEntry {
    }else if(show&&type=="item_completed"){
     var item=Decode.Obj(p,"item");
     FileActivity.Append(entries,item,time);
+   }else if(show&&(type=="exec_command_end"||type=="patch_apply_end"||type=="view_image_tool_call"||type=="ocr_result")){
+    p["type"]=type=="exec_command_end"?"CommandExecution":type=="patch_apply_end"?"FileChange":type=="ocr_result"?"OCR":"ImageView";
+    FileActivity.Append(entries,p,time);
    }
   }catch(ArgumentException){}catch(InvalidOperationException){}catch(FormatException){}
   return entries;
