@@ -13,13 +13,13 @@ using System.Globalization;
 [assembly:AssemblyTitle(LumiMeter.BuildInfo.Title)]
 [assembly:AssemblyProduct("LumiMeter")]
 [assembly:AssemblyInformationalVersion(LumiMeter.BuildInfo.Version)]
-[assembly:AssemblyVersion(LumiMeter.BuildInfo.Version+".0.0")]
-[assembly:AssemblyFileVersion(LumiMeter.BuildInfo.Version+".0.0")]
+[assembly:AssemblyVersion(LumiMeter.BuildInfo.NumericVersion)]
+[assembly:AssemblyFileVersion(LumiMeter.BuildInfo.NumericVersion)]
 namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // Default release increment is 0.1 unless another version is requested.
- internal const string Version="1.3";
+ internal const string Version="1.3Pre-2",NumericVersion="1.3.0.2";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {
@@ -118,7 +118,7 @@ static class StartupLink {
    try{
     link=t.InvokeMember("CreateShortcut",BindingFlags.InvokeMethod,null,shell,new object[]{target});
     var props=new[]{"TargetPath","Arguments","WorkingDirectory","Description"};
-    var values=new[]{Application.ExecutablePath,"--watch",Application.StartupPath,"LumiMeter · 在 ChatGPT 前台显示用量浮窗"};
+    var values=new[]{Application.ExecutablePath,"--standby",Application.StartupPath,"LumiMeter · 在 ChatGPT 前台显示用量浮窗"};
     for(int i=0;i<props.Length;i++)link.GetType().InvokeMember(props[i],BindingFlags.SetProperty,null,link,new object[]{values[i]});
     link.GetType().InvokeMember("Save",BindingFlags.InvokeMethod,null,link,null);
    }finally{if(link!=null)Marshal.FinalReleaseComObject(link);Marshal.FinalReleaseComObject(shell);}

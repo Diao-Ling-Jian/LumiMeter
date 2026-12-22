@@ -31,32 +31,13 @@ internal sealed class TaskEntry {
    DateTime time=stamp.UtcDateTime;
    if(time<since||time>DateTime.UtcNow.AddSeconds(3))return entries;
    string type=Decode.Str(p,"type"),id=Decode.Str(p,"turn_id"),root=Decode.Str(p,"root_turn_id");
-   if(root!=""&&root!=id)return entries;
+   if(root!=""&&root!=id&&type!="item_completed")return entries;
    if(type=="task_started"||type=="task_complete"||type=="turn_aborted"||type=="task_failed"){
     bool start=type=="task_started",done=type=="task_complete";
     entries.Add(new TaskEntry(time,start?"start":done?"done":"cancel",start?"开始处理任务":done?"任务已完成":type=="turn_aborted"?"任务已中止":"任务失败",id));
    }else if(show&&type=="item_completed"){
     var item=Decode.Obj(p,"item");
-    string kind=Decode.Str(item,"type"),status=Decode.Str(item,"status");
-    if(kind=="AgentMessage"&&Decode.Str(item,"phase")=="commentary"){
-     var parts=Decode.V(item,"content") as IList;
-     if(parts!=null)foreach(var part in parts){
-      string text=Decode.Str(part as Map,"text").Replace('\n',' ').Replace('\r',' ').Trim();
-      if(text!="")entries.Add(new TaskEntry(time,"note",text.Length>500?text.Substring(0,499)+"…":text));
-     }
-    }else if(kind=="FileChange"){
-     Map changes=Decode.Obj(item,"changes");
-     if(changes!=null)foreach(var change in changes){
-      string action=Decode.Str(change.Value as Map,"type").ToLowerInvariant();
-      string label=status!="completed"?"变更未完成":action=="add"?"新增":action=="delete"?"删除":"修改";
-      entries.Add(new TaskEntry(time,"file",label+"  "+Path.GetFileName(change.Key)));
-     }
-    }else if(kind=="CommandExecution"){
-     var code=Decode.V(item,"exit_code");
-     entries.Add(new TaskEntry(time,"tool",code==null?"命令执行结束":"命令结束 · 退出码 "+(code is int?code.ToString():"—")));
-    }else if(kind=="McpToolCall"||kind=="ImageView"||kind=="Extension"){
-     entries.Add(new TaskEntry(time,"tool",kind=="ImageView"?"查看图片":kind=="Extension"?"扩展操作结束":status=="failed"?"工具调用失败":"工具调用结束"));
-    }
+    FileActivity.Append(entries,item,time);
    }
   }catch(ArgumentException){}catch(InvalidOperationException){}catch(FormatException){}
   return entries;
@@ -109,6 +90,14 @@ internal sealed class TaskFeed:IDisposable {
   var result=new List<TaskEntry>();
   using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
    long pos,end=f.Length;
+   if(!offsets.ContainsKey(path)&&end>0){
+    byte[] prefix=new byte[(int)Math.Min(2048,end)];
+    int count=f.Read(prefix,0,prefix.Length);
+    string header=Encoding.UTF8.GetString(prefix,0,count).Split('\n')[0];
+    if(header.Contains("\"session_meta\"")&&header.Contains("\"originator\"")&&
+       header.IndexOf("desktop",StringComparison.OrdinalIgnoreCase)<0&&
+       header.IndexOf("chatgpt",StringComparison.OrdinalIgnoreCase)<0)return result;
+   }
    if(!offsets.TryGetValue(path,out pos)||pos>end)pos=0;
    const int cap=2097152;
    bool cut=end-pos>cap;

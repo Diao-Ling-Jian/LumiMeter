@@ -104,7 +104,7 @@ partial class Meter {
   bool enabled=StartupLink.Enabled;
   Item(m,"登录待命",()=>{
    if(!StartupLink.Set(!enabled,StartupLink.PathName))MessageBox.Show("无法更改启动文件夹。可按 Win + R 输入 shell:startup，手动添加或移除LumiMeter快捷方式。","LumiMeter");
-   else Notice("登录待命",enabled?"已关闭。下次需要手动打开LumiMeter。":"已启用。登录 Windows 后将自动等待 ChatGPT。");
+   else {if(!enabled)Standby.Ensure();Notice("登录待命",enabled?"已关闭。下次需要手动打开 LumiMeter。":"已启用。ChatGPT 或 Codex 启动、重启时自动拉起。");}
   },enabled);
   m.Add(new ToolStripSeparator());
   Item(m,"编辑界面",EditSurface);

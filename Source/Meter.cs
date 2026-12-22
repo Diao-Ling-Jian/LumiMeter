@@ -78,7 +78,6 @@ partial class Meter:Form {
   flow=new FramePump(this,cfg.AnimationFps);
   flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal)Refresh();};
   VisibleChanged+=(s,e)=>UpdateFlow();
-  completion.Changed=text=>{if(cfg.Mode==3)AddTrace(new TaskEntry(DateTime.UtcNow,"ui",text));};
   MouseWheel+=(s,e)=>{if(cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));};
   tick.Interval=260;tick.Tick+=(s,e)=>Step();
   Desktop.Curve(menu,DesktopMenu.Radius(Font));
@@ -115,6 +114,7 @@ partial class Meter:Form {
    cfg.Save();
    Notice(BuildInfo.Title+" 已就绪",ok?"已启用登录时待命。切换到 ChatGPT 查看，右键托盘图标可关闭自启。":"未能启用登录待命，可在托盘菜单中重试。");
   }else if(!silent)Notice(BuildInfo.Title+" 已运行","打开 ChatGPT 自动显示。右键托盘图标可设置位置。");
+  if(!silent&&StartupLink.Enabled)Standby.Ensure();
   cli=DesktopCli.Bundled();tick.Start();Step();
  }
  internal void Stop(){
@@ -309,6 +309,7 @@ static class Program {
  [STAThread] public static void Main(string[] args){
   try{if(!Native.SetProcessDpiAwarenessContext(new IntPtr(-4)))Native.SetProcessDPIAware();}catch{Native.SetProcessDPIAware();}
   Application.EnableVisualStyles();Application.SetCompatibleTextRenderingDefault(false);
+  if(args.Contains("--standby")){Standby.WaitForGPT();return;}
   bool firstOwner;
   using(var single=new System.Threading.Mutex(true,@"Local\IrisMeterDesktop_V2",out firstOwner)){
    if(!firstOwner){if(!args.Contains("--watch"))MessageBox.Show(BuildInfo.Title+" 已在托盘中运行。请右键托盘仪表盘图标打开菜单。","LumiMeter");return;}

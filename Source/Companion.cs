@@ -77,6 +77,7 @@ partial class Meter {
  string[] lines;
  double lineStart;
  internal static string[] SplitLines(string s){
+  if(s.StartsWith("\n",StringComparison.Ordinal))return s.Split('\n').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
   return s.Split('|','｜','\r','\n').Select(x=>x.Trim()).Where(x=>x.Length>0).ToArray();
  }
  bool ShowLines{get{return Fresh&&Highlight!="sync";}}

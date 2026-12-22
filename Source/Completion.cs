@@ -30,7 +30,6 @@ internal sealed class CompletionWatch:IDisposable {
  readonly HashSet<string> running=new HashSet<string>();
  readonly List<System.Windows.Forms.Timer> scheduled=new List<System.Windows.Forms.Timer>();
  readonly Action notify;
- internal Action<string> Changed;
  internal bool HasWork{get{return state.Busy||running.Count>0;}}
  internal CompletionWatch(Action signal=null){notify=signal??Play;}
  void Schedule(DateTime stamp){
@@ -108,12 +107,10 @@ internal sealed class CompletionWatch:IDisposable {
      if(busyWindows.Count==0){state=new CompletionState();return;}
      int combined=results.Values.Contains(1)?1:busyWindows.All(h=>results[h]==0)?0:-1;
      if(combined==1){
-      if(!HasWork&&Changed!=null)Changed("检测到任务运行");
       lastBusy=stamp;
      }
      if(state.Observe(combined,stamp)&&running.Count==0){
       busyWindows.Clear();
-      if(Changed!=null)Changed("窗口已恢复就绪");
       uiCooldown=ignoreUntil=stamp+2200;
       if(enabled)notify();
      }

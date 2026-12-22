@@ -34,7 +34,7 @@ public partial class Settings {
     var compact=Regex.Replace(t.Pattern,@"(?<=[一-龥]) (?=[0-9{])|(?<=[0-9}%]) (?=[一-龥])","").Replace("剩余 (%)","剩余(%)");
     if(compact==field.Default.Pattern)t.Pattern=compact;
    }
-   if(!Words.Index.ContainsKey(key)||t==null||t.Pattern==null||t.Family==null||t.Pattern.Length>480||
+   if(!Words.Index.ContainsKey(key)||t==null||t.Pattern==null||t.Family==null||t.Pattern.Length>(key=="phrases"?131072:480)||
       t.Family.Length>180||!(t.Size>=6&&t.Size<=96))Texts.Remove(key);
   }
  }

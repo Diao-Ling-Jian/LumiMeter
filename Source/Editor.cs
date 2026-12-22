@@ -35,7 +35,7 @@ partial class Meter {
 class Proof:Panel {
  public Proof(){DoubleBuffered=true;ResizeRedraw=true;}
 }
-sealed class Designer:Form {
+sealed partial class Designer:Form {
  internal Settings Work;
  internal Meter Example;
  readonly ComboBox group=new ComboBox(),family=new ComboBox();
@@ -109,7 +109,7 @@ sealed class Designer:Form {
   preview.MouseClick+=(o,e)=>{if(e.Button!=MouseButtons.Left)return;string key=FindField(e.Location);if(key!=null)SelectField(key);};
   preview.MouseMove+=(o,e)=>preview.Cursor=FindField(e.Location)==null?Cursors.Default:Cursors.Hand;
   heading.Font=F(14,true);heading.TextAlign=ContentAlignment.MiddleLeft;Put(heading,264,346,436,29);
-  var reset=ActionButton("还原此项",788,342,96,()=>{Work.Texts.Remove(current.Id);Display(current);fields.Invalidate();});
+  reset=ActionButton("还原此项",788,342,96,()=>{Work.Texts.Remove(current.Id);Display(current);fields.Invalidate();});
   reset.Height=U(29);
   Put(pattern,264,379,620,30);pattern.Font=F(14);pattern.MaxLength=480;pattern.TextChanged+=(o,e)=>Change();
   Put(tokens,264,409,620,30);
@@ -125,7 +125,7 @@ sealed class Designer:Form {
   size.Minimum=6;size.Maximum=96;size.DecimalPlaces=1;size.Increment=.5m;size.TextAlign=HorizontalAlignment.Center;
   Put(size,546,475,103,29);size.ValueChanged+=(o,e)=>Change();
   Flag(bold,"加粗",666,65);Flag(strike,"删除线",735,72);Flag(under,"下划线",811,73);
-  Caption("留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。",264,511,620,24,12);
+  help=Caption("留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。",264,511,620,24,12);
   ActionButton("全部还原",22,555,99,()=>{
    if(MessageBox.Show(this,"还原所有浮窗文字及样式？取消保存仍能撤销。","还原默认值",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
    Work.Texts.Clear();Display(current);fields.Invalidate();
@@ -178,11 +178,12 @@ sealed class Designer:Form {
   loading=true;current=f;var s=Work.Get(f.Id);
   heading.Text="文字  /  "+f.Title;
   pattern.Text=s.Pattern;
+  PhraseLayout(f.Id=="phrases");
   if(!family.Items.Contains(s.Family))family.Items.Add(s.Family);
   family.SelectedItem=s.Family;size.Value=(decimal)s.Size;
   bold.Checked=s.Bold;under.Checked=s.Under;strike.Checked=s.Strike;
   foreach(Control old in tokens.Controls.Cast<Control>().ToArray())old.Dispose();
-  var caption=new Label{Text=f.Id=="phrases"?"用 ｜ 或 | 分隔短句，每 5 秒滚动一次，留空隐藏。":f.Keys.Length>0?"插入变量":"可直接输入自定义文字",AutoSize=true,ForeColor=grey,Location=new Point(0,U(5))};
+  var caption=new Label{Text=f.Keys.Length>0?"插入变量":"可直接输入自定义文字",AutoSize=true,ForeColor=grey,Location=new Point(0,U(5))};
   tokens.Controls.Add(caption);int x=U(77);
   foreach(string key in f.Keys){
    string insert=key;

@@ -13,10 +13,10 @@ partial class Meter {
   if(trace.Count==0)return;
   modal=true;
   try{
-   using(var dialog=new Form{Text="任务动态 · 本地记录",StartPosition=FormStartPosition.CenterScreen,TopMost=true,
+   using(var dialog=new Form{Text="文件动态 · 本地记录",StartPosition=FormStartPosition.CenterScreen,TopMost=true,
      ShowInTaskbar=false,BackColor=block,Padding=new Padding(Pixels(16)),ClientSize=new Size(Pixels(480),Pixels(340))})
    using(var box=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=block,ForeColor=ink,
-     ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Font=Font,AccessibleName="最近任务动态"}){
+     ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Font=Font,AccessibleName="最近文件动态"}){
     var text=new System.Text.StringBuilder();
     foreach(var entry in trace)text.AppendLine(entry.Utc.ToLocalTime().ToString("HH:mm:ss")+"   "+entry.Text).AppendLine();
     box.Text=text.ToString();dialog.Controls.Add(box);Desktop.TitleBar(dialog,!Pale);
@@ -38,10 +38,10 @@ partial class Meter {
    feed.Poll(show,Post,entry=>{
     if(!cfg.Local)return;
     completion.Event(entry,cfg.CompletionSound);
-    if(cfg.Mode==3)AddTrace(entry);
+    if(cfg.Mode==3&&entry.Kind=="file")AddTrace(entry);
    });
   }
-  if(show||cfg.CompletionSound)completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound);
+  if(cfg.CompletionSound)completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound);
  }
  internal void AddTrace(TaskEntry entry){
   trace.Add(entry);
@@ -74,14 +74,14 @@ partial class Meter {
   Desktop.Card(g,17,54,352,46,CardRadius,Glass,Color.FromArgb(30,ink));
   MonitorQuota(g,false);
   Desktop.Card(g,17,107,352,134,CardRadius,Glass,Color.FromArgb(30,ink));
-  Caption(g,"任务动态  ›",30,113,95,ink,13,true);
-  string source=Sample?"示例":feed!=null&&feed.Connected?"本地会话":"仅窗口状态";
+  Caption(g,"文件动态  ›",30,113,95,ink,13,true);
+  string source=Sample?"示例":!cfg.Local?"本地记录已关":feed!=null&&feed.Connected?"本地会话":"本地记录未连接";
   string status=traceOffset>0?"回看 · "+traceOffset:completion.HasWork?"处理中":source;
   Caption(g,status,208,113,147,accent,11,false,2);
   Line(g,30,137,355,137,Color.FromArgb(95,rail));
   if(trace.Count==0){
-   Caption(g,"等待新的任务活动",40,162,306,hint,13,true,1);
-   Caption(g,cfg.Local?"任务开始后，进度和文件变更会显示在这里":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
+   Caption(g,"等待文件操作",40,162,306,hint,13,true,1);
+   Caption(g,cfg.Local?"查看、修改和移动记录会显示在这里":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
    return;
   }
   int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);
@@ -91,7 +91,7 @@ partial class Meter {
    Caption(g,entry.Utc.ToLocalTime().ToString("HH:mm:ss"),30,y,55,hint,10);
    Dot(g,92,y+10,2.7f,marker);
    string text=entry.Text;
-   if(text.Length>24)text=text.Substring(0,23)+"…";
+   if(text.Length>34)text=text.Substring(0,33)+"…";
    Caption(g,text,103,y,249,ink,12,entry.Kind=="done");
   }
   if(trace.Count>RowsVisible){

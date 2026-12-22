@@ -155,13 +155,19 @@ static class Smoke {
   return new JavaScriptSerializer().Serialize(new{timestamp=DateTime.UtcNow.ToString("o"),type="event_msg",payload=payload});
  }
  static void TaskTests(){
+  var starts=new HostStarts();
+  Check(!starts.Update(new int[0])&&starts.Update(new[]{7})&&!starts.Update(new[]{7,7})&&starts.Update(new[]{8})&&!starts.Update(new int[0])&&starts.Update(new[]{9}),"launch and restart");
   var begin=DateTime.UtcNow.AddSeconds(-1);
   string change=EventLine(new{type="item_completed",item=new{type="FileChange",status="completed",changes=new{demo=new{type="update",unified_diff="hidden"}}}});
   Check(TaskEntry.Parse(change,begin,true).Single().Text=="修改  demo","file label only");
   Check(TaskEntry.Parse(change,begin,false).Count==0,"monitor disabled");
   Check(TaskEntry.Parse(EventLine(new{type="item_completed",item=new{type="Reasoning"}}),begin,true).Count==0,"skip nonpublic items");
   string note=EventLine(new{type="item_completed",item=new{type="AgentMessage",phase="commentary",content=new[]{new{text="公开进度"}}}});
-  Check(TaskEntry.Parse(note,begin,true).Single().Text=="公开进度","public progress");
+  Check(TaskEntry.Parse(note,begin,true).Count==0,"files only");
+  var moved=EventLine(new{type="item_completed",item=new{type="FileChange",status="completed",changes=new{demo=new{type="update",move_path="renamed.txt"}}}});
+  Check(TaskEntry.Parse(moved,begin,true).Single().Text=="移动  demo → renamed.txt","file moved");
+  var cmd=EventLine(new{type="item_completed",item=new{type="CommandExecution",exit_code=0,parsed_cmd=new[]{new{type="unknown",cmd="Get-Content 'a b.txt'; Move-Item a.txt -Destination b.txt; Set-Content c.txt hello"}}}});
+  Check(TaskEntry.Parse(cmd,begin,true).Select(x=>x.Text).SequenceEqual(new[]{"查看  a b.txt","移动  a.txt → b.txt","写入  c.txt"}),"file commands");
   Check(TaskEntry.Parse(note,DateTime.UtcNow.AddSeconds(2),true).Count==0,"no replay");
   Check(TaskEntry.Parse(EventLine(new{type="task_complete",turn_id="sub",root_turn_id="parent"}),begin,true).Count==0,"skip subagent");
   Check(CompletionWatch.Remaining(begin,begin.AddMilliseconds(250))==750,"one second deadline");
@@ -204,10 +210,10 @@ static class Smoke {
     var modes=(ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[0];
     Check(modes.DropDownItems.Count==4&&modes.DropDownItems[3].Text=="监控","monitor menu");
     var t=DateTime.Today.AddHours(10).AddMinutes(18);
-    m.AddTrace(new TaskEntry(t,"start","开始处理任务"));
-    m.AddTrace(new TaskEntry(t.AddSeconds(5),"note","正在检查后台提示音的触发时机。"));
+    m.AddTrace(new TaskEntry(t,"file","查看  README.md"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(5),"file","新增  Notes.md"));
     m.AddTrace(new TaskEntry(t.AddSeconds(18),"file","修改  Completion.cs"));
-    m.AddTrace(new TaskEntry(t.AddSeconds(23),"tool","命令结束 · 退出码 0"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(23),"file","移动  Notes.md → docs/Notes.md"));
     Save(m,"monitor");
     m.online=Free(43200,28);m.sampleHour=2;cfg.Theme=0;m.LayoutCard();Save(m,"polar");
     Run(m,"ChooseView",2);Check(cfg.Mode==2&&cfg.Tab==2,"monitor to history");
@@ -279,6 +285,19 @@ static class Smoke {
       using(var b=Capture(Get<Proof>(designer,"preview"))){}
      }
      designer.SelectField("phrases");Save(designer,"editor");
+     Check(designer.sentences.Count==5,"split existing phrases");
+     designer.InsertPhrase();Check(designer.sentences.Count==6,"new card");
+     designer.sentences[5].Text="单独输入|测试";
+     Check(Meter.SplitLines(designer.Work.Get("phrases").Pattern).Last()=="单独输入|测试","literal pipe");
+     var json=new JavaScriptSerializer();
+     var roundTrip=json.Deserialize<Settings>(json.Serialize(designer.Work));
+     roundTrip.EnsureStyles();
+     Check(Meter.SplitLines(roundTrip.Get("phrases").Pattern).Last()=="单独输入|测试","saved single sentence");
+     designer.InsertPhrase();Check(designer.sentences.Count==7,"scrollable cards");
+     designer.RemovePhrase(designer.sentences[6]);
+     designer.RemovePhrase(designer.sentences[5]);Check(designer.sentences.Count==5,"remove card");
+     designer.SelectField("title");designer.SelectField("phrases");
+     Check(designer.sentences.Count==5,"restore cards");
      designer.pattern.Text="第一句｜第二句";
      Check(designer.Work.Get("phrases").Pattern=="第一句｜第二句","editable lines");
      var example=designer.Example;
