@@ -60,6 +60,7 @@ static class Smoke {
     m.scale=scale;m.LayoutCard();
     Func<int,int> hit=y=>m.ViewAt(new Point((int)(415*scale),(int)(y*scale)));
     Check(hit(261)==3&&hit(212)==5&&hit(25)==6,"side keys");
+    Check(m.ViewAt(new Point((int)(380*scale),(int)(28*scale)))==-1,"pin aligned with rail");
     Run(m,"ChooseView",hit(212));Check(settings.Mode==3,"monitor shortcut");
     Run(m,"ChooseView",hit(65));Check(settings.Mode==2&&settings.Tab==0,"back to expanded");
     Run(m,"ChooseView",hit(25));Run(m,"BuildMenu");
@@ -83,6 +84,12 @@ static class Smoke {
    var groups=Get<ComboBox>(editor,"group");
    Check(String.Join("/",groups.Items.Cast<string>())=="正常/精彩/手动填写/连接详情/额度提醒/专注提醒","groups");
    Check(Meter.SplitLines(editor.Work.Get("phrases").Pattern).SequenceEqual(new[]{"坏了，用户彻底怒了","龙哥就是龙！","我是不能同时当你的妈妈、老婆和女仆的","吃什么","我很可爱，请给我token"}),"default phrases");
+   using(var image=new Bitmap(420,45))using(var graphics=Graphics.FromImage(image)){
+    var longLine=new string('字',120);
+    Meter.InkText(graphics,new Letter{Size=30},longLine,new RectangleF(0,0,160,40),Color.White,0);
+    bool visible=false;for(int px=0;px<90;px++)for(int py=0;py<40;py++)if(image.GetPixel(px,py).A>0)visible=true;
+    Check(visible,"long phrase keeps configured size");
+   }
    editor.SelectField("title");editor.pattern.Text="自定义";
    Run(editor,"Language");
    Check(editor.Controls.Cast<Control>().Any(c=>c.Text=="Language")&&editor.pattern.Text=="Quota left","live language");
@@ -611,6 +618,9 @@ static class Smoke {
     while(sw.ElapsedMilliseconds<700&&pump.Enabled){Application.DoEvents();Thread.Sleep(1);}
 
     Check(menu.Visible&&count>2,"animation with open menu");
+    Set(m,"nextRead",DateTime.UtcNow.AddMinutes(-1));
+    Run(m,"Step");
+    Check(Get<DateTime>(m,"lastStep")>DateTime.UtcNow.AddSeconds(-2),"menu keeps polling");
     Console.WriteLine("Animated paints with menu: "+count);
     menu.Close();m.Hide();Check(!pump.Enabled,"stop when hidden");
     for(int i=0;i<12;i++){

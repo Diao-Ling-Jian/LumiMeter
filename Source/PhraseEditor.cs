@@ -24,7 +24,7 @@ sealed partial class Designer {
   reset.Top=U(active?258:342);
   pattern.Visible=tokens.Visible=!active;
   cards.Visible=add.Visible=active;
-  help.Text=T(active?"每框一句，按 Enter 添加下一句。每 5 秒轮换，空白短句会跳过。":"留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。");
+  help.Text=T(active?"每框一句，按 Enter 添加下一句。每 5 秒轮换，空白短句会跳过。":"留空可隐藏文字。保留花括号变量即可更新读数。");
   if(!active)return;
   cards.SuspendLayout();
   foreach(var c in cards.Controls.Cast<Control>().ToArray())c.Dispose();

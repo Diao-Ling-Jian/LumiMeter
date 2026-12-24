@@ -196,7 +196,7 @@ partial class Meter:Form {
   lastStep=now;
   if(focusEnd!=DateTime.MinValue&&now>=focusEnd)FinishFocus();
   pipe.CheckTimeout();
-  if(modal||down.HasValue||menu.Visible||quick.Visible)return;
+  if(modal||down.HasValue)return;
   bool active=Follow();
   tick.Interval=active||bindTime!=DateTime.MinValue?200:850;
   if(!active){
@@ -232,7 +232,7 @@ partial class Meter:Form {
   Screen screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==anchor.ScreenId)??Screen.PrimaryScreen;
   if(!preview){
    if(h==IntPtr.Zero){lastSeen=IntPtr.Zero;return false;}
-   if(h==Handle&&host!=IntPtr.Zero)h=host;
+   if((h==Handle||menu.Visible||quick.Visible)&&host!=IntPtr.Zero&&Native.IsWindow(host))h=host;
    if(h!=lastSeen){
     lastSeen=h;string exe=null;
     hostOk=bound==IntPtr.Zero?Native.Match(h,out exe):bound==h;

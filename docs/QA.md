@@ -1,6 +1,6 @@
-# LumiMeter 1.4Pre-1 自检
+# LumiMeter 1.4Pre-2 自检
 
-Windows x64，.NET Framework。运行 `./build.ps1 -Package` 通过 1,568 项断言，再运行 `./build/Smoke.exe build/shots` 通过 1,625 项断言，其中 900 项是进度条像素比对。使用示例数据，未查询真实账号。
+Windows x64，.NET Framework。运行 `./build.ps1 -Package` 通过 1,573 项断言，再运行 `./build/current/Smoke.exe build/shots-pre2` 通过 1,631 项断言。包含长短句固定字号绘制、置顶按钮命中和打开菜单时持续绘制的检查，使用示例数据，未查询真实账号。
 
 - 对比 1.3 字段定义和顺序，保留 104 项。逐一检查 [英文编辑器](images/edit-en.png) 中的字段、变量替换和分组，验证切换后自定义值分别保存。
 - 验证 100%、125%、150%、200% 缩放的监控、设置和图钉命中，菜单和图钉共用状态，反复打开菜单并测试拖动重绘。

@@ -51,6 +51,7 @@ static class EnglishUI {
   {"加粗","Bold"},
   {"删除线","Strike"},
   {"下划线","Underline"},
+  {"留空可隐藏文字。保留花括号变量即可更新读数。","Leave blank to hide text. Keep variables in braces for live values."},
   {"留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。","Leave blank to hide. Text shrinks to fit. Keep variables in braces for live values."},
   {"全部还原","Reset all"},
   {"还原所有浮窗文字及样式？取消保存仍能撤销。","Reset all text and styles for this language? Cancel to discard changes."},

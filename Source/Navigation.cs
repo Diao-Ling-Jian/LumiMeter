@@ -17,7 +17,7 @@ partial class Meter {
  int[] SideKeys{get{return cfg.Mode>=2?expandedKeys:normalKeys;}}
  RectangleF SideKey(int i){
   if(cfg.Mode==1)return new RectangleF(203,12+i*42,34,34);
-  if(i==PinKey)return new RectangleF(399,9,32,32);
+  if(i==PinKey)return new RectangleF(396,9,38,38);
   int row=i==SettingsKey?4:i==MonitorKey?3:i;
   return new RectangleF(396,46+row*49,38,38);
  }
@@ -58,7 +58,7 @@ partial class Meter {
    using(var pen=new Pen(fg,1.8f)){
     pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
     if(i==PinKey){
-     var state=g.Save();g.TranslateTransform(x,y);g.RotateTransform(preview?0:35);
+     var state=g.Save();g.TranslateTransform(x,y+4);g.RotateTransform(preview?0:35);
      var pin=new[]{new PointF(-4,-7),new PointF(4,-7),new PointF(3,-1),new PointF(6,2),new PointF(-6,2),new PointF(-3,-1)};
      if(preview)using(var brush=new SolidBrush(fg))g.FillPolygon(brush,pin);
      g.DrawPolygon(pen,pin);g.DrawLine(pen,0,2,0,8);g.Restore(state);
