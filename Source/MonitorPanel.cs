@@ -14,7 +14,10 @@ partial class Meter {
  string FolderPath{
   get{
    if(!String.IsNullOrWhiteSpace(cfg.WatchFolder))return cfg.WatchFolder;
-   return automatic??(automatic=WorkspaceFeed.DefaultFolder());
+   try{return automatic??(automatic=WorkspaceFeed.DefaultFolder());}
+   catch(System.IO.IOException){return "";}
+   catch(UnauthorizedAccessException){return "";}
+   catch(System.Security.SecurityException){return "";}
   }
  }
  void StopFolder(){

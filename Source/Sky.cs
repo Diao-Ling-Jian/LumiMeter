@@ -38,17 +38,47 @@ partial class Meter {
    using(var b=Graphics.FromImage(map))Halo(b,half,half,half-1,color);
    glowMaps[slot]=map;
   }
+  if(backgroundZoom>1&&!Starlight){
+   g.DrawImage(glowMaps[slot],x-r,y-r,2*r,2*r);return;
+  }
   var state=g.Save();g.ResetTransform();
   g.DrawImageUnscaled(glowMaps[slot],Pixels(x)-half,Pixels(y)-half);
   g.Restore(state);
  }
+ float backgroundZoom=1;
+ PointF zoomOffset;
+ static float AnchorZoom(float cursor,float offset,float ratio,float zoom,float extent){
+  return Math.Max(extent*(1-zoom),Math.Min(0,cursor+(offset-cursor)*ratio));
+ }
+ internal bool ZoomBackground(Point point,int delta,bool alt){
+  if(!cfg.BackgroundOnly||!alt||delta==0||modal||down.HasValue||menu.Visible||quick.Visible||
+     !ClientRectangle.Contains(point)||ViewAt(point)>=0)return false;
+  float zoom=(float)Math.Min(6,Math.Max(1,backgroundZoom*Math.Pow(1.2,delta/120.0)));
+  if(zoom<1.0001f)zoom=1;
+  if(zoom==backgroundZoom)return true;
+  float ratio=zoom/backgroundZoom;
+  zoomOffset=new PointF(AnchorZoom(point.X/scale,zoomOffset.X,ratio,zoom,CW),
+                        AnchorZoom(point.Y/scale,zoomOffset.Y,ratio,zoom,CH));
+  backgroundZoom=zoom;
+  ClearStar();TrackStar(point,previewTime??clock.Elapsed.TotalSeconds);Invalidate();
+  return true;
+ }
+ PointF StarPoint(PointF point){
+  return backgroundZoom==1?point:new PointF(point.X*backgroundZoom+zoomOffset.X,point.Y*backgroundZoom+zoomOffset.Y);
+ }
  bool cacheLights;
  void Sky(Graphics g,bool cache){
   cacheLights=cache;
+  // Keep the toolbar and star details at native DPI. In the sky theme only the star map zooms.
+  GraphicsState state=null;
+  if(backgroundZoom>1&&!Starlight){
+   state=g.Save();g.TranslateTransform(zoomOffset.X,zoomOffset.Y);g.ScaleTransform(backgroundZoom,backgroundZoom);
+  }
   double sec=previewTime??clock.Elapsed.TotalSeconds;
   double minute=sampleHour.HasValue?sampleHour.Value*60+sampleMinute:DateTime.Now.TimeOfDay.TotalMinutes;
   if(!Starlight&&IsDay(minute))Sun(g,sec,SunPosition(minute));
   else {Shower(g,sec);if(activeTheme==0)Moon(g,239,26,9);}
+  if(state!=null)g.Restore(state);
 
  }
  // Local civil time. East is on the left and west on the right.

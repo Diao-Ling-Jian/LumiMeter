@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
+using System.Drawing.Imaging;
 using System.Globalization;
 
 namespace LumiMeter {
@@ -51,7 +52,8 @@ partial class Meter {
      !menu.Visible&&!quick.Visible&&ViewAt(point)<0){
    float best=7*7;
    for(int i=0;i<lights.Length;i++){
-    var p=lights[i].Point;
+    var p=StarPoint(lights[i].Point);
+    if(p.X<0||p.X>=392||p.Y<0||p.Y>=CH)continue;
     float dx=p.X-point.X/scale,dy=p.Y-point.Y/scale,d=dx*dx+dy*dy;
     if(d<best){best=d;nearest=i;}
    }
@@ -86,17 +88,33 @@ partial class Meter {
   }
   return card;
  }
+ internal static float StarReveal(double elapsed){
+  double t=Math.Max(0,Math.Min(1,(elapsed-2)/.28));
+  return (float)(t*t*(3-2*t));
+ }
  void DrawStarInfo(Graphics g){
-  if(!Starlight||HighlightedHip(previewTime??clock.Elapsed.TotalSeconds)==0)return;
-  var light=lights[starIndex];var p=light.Point;
+  double now=previewTime??clock.Elapsed.TotalSeconds;
+  if(!Starlight||HighlightedHip(now)==0)return;
+  float reveal=StarReveal(now-starSince);
+  var light=lights[starIndex];var p=StarPoint(light.Point);
   if(starCard==null)starCard=StarCard(light);
-  Halo(g,p.X,p.Y,17,Color.FromArgb(180,light.Color));
-  using(var pen=new Pen(accent,1.2f))g.DrawEllipse(pen,p.X-9,p.Y-9,18,18);
-  Dot(g,p.X,p.Y,Math.Max(2.6f,light.Radius),Color.White);
+  float radius=6+3*reveal;
+  Halo(g,p.X,p.Y,17,Color.FromArgb((int)(180*reveal),light.Color));
+  using(var pen=new Pen(Color.FromArgb((int)(255*reveal),accent),1.2f))
+   g.DrawEllipse(pen,p.X-radius,p.Y-radius,radius*2,radius*2);
+  Dot(g,p.X,p.Y,Math.Max(2.6f,light.Radius),Color.FromArgb((int)(255*reveal),Color.White));
   float x=Math.Max(12,Math.Min(380-InfoWidth,p.X-InfoWidth/2));
   float y=p.Y<CH/2?p.Y+14:p.Y-14-InfoHeight;
   var state=g.Save();g.ResetTransform();
-  g.DrawImageUnscaled(starCard,Pixels(x),Pixels(y));g.Restore(state);
+  if(reveal>=1)g.DrawImageUnscaled(starCard,Pixels(x),Pixels(y));
+  else using(var fade=new ImageAttributes()){
+   fade.SetColorMatrix(new ColorMatrix{Matrix33=reveal});
+   float shrink=.055f*(1-reveal);
+   var target=new Rectangle(Pixels(x+InfoWidth*shrink/2),Pixels(y+(p.Y<CH/2?-1:1)*6*(1-reveal)+InfoHeight*shrink/2),
+    Pixels(InfoWidth*(1-shrink)),Pixels(InfoHeight*(1-shrink)));
+   g.DrawImage(starCard,target,0,0,starCard.Width,starCard.Height,GraphicsUnit.Pixel,fade);
+  }
+  g.Restore(state);
  }
 }
 }

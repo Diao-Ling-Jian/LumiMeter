@@ -27,12 +27,33 @@ public partial class Settings {
  public Dictionary<string,Letter> Texts=new Dictionary<string,Letter>();
  public void EnsureStyles(){
   if(!FramePump.Rates.Contains(AnimationFps))AnimationFps=165;
+  if(Free==null||!Free.Ok())Free=new Position();
+  if(Follow==null||!Follow.Ok())Follow=new Position();
+  if(WatchFolder==null)WatchFolder="";
+  if(ChosenExe==null)ChosenExe="";
   if(NormalView<0||NormalView>2)NormalView=0;
   if(NormalPeriod<0||NormalPeriod>2)NormalPeriod=2;
   if(Texts==null)Texts=new Dictionary<string,Letter>();
   if(EnglishTexts==null)EnglishTexts=new Dictionary<string,Letter>();
   ValidateStyles(Texts);
   ValidateStyles(EnglishTexts);
+  UpgradePhrases(Texts,false);
+  UpgradePhrases(EnglishTexts,true);
+ }
+ static void UpgradePhrases(Dictionary<string,Letter> styles,bool english){
+  Letter saved;
+  if(!styles.TryGetValue("phrases",out saved))return;
+  var lines=Meter.SplitLines(saved.Pattern);
+  var field=Words.Index["phrases"];
+  var defaults=Meter.SplitLines((english?field.EnglishDefault:field.Default).Pattern);
+  // Only migrate the previous default set. Preserve user-authored lists and font choices.
+  // Avoid creating thousands of WinForms controls from a malformed settings file.
+  if(lines.Length>256||lines.Any(line=>line.Length>4096)){styles.Remove("phrases");return;}
+  if(lines.Length!=5)return;
+  if(!english&&Regex.IsMatch(lines[4],@"^我很可爱，请给我tokenn+$"))lines[4]=defaults[4];
+  if(lines[1]!=(english?"Long is a dragon!":"龙哥就是龙！"))return;
+  lines[1]=defaults[1];
+  if(lines.SequenceEqual(defaults.Take(5)))saved.Pattern=String.Join("｜",defaults);
  }
  static void ValidateStyles(Dictionary<string,Letter> styles){
   foreach(var key in styles.Keys.ToArray()){
@@ -132,7 +153,7 @@ static class Words {
   Add("waiting","活动读取状态","{状态}",15,true);Add("tip","无数据说明","足迹仅显示官方返回的 Token 统计",12);
   group="精彩 · 状态栏";
   Add("source","数据来源和时间","{来源}  {时间}",12);
-  Add("phrases","滚动短句","坏了，用户彻底怒了｜龙哥就是龙！｜我是不能同时当你的妈妈、老婆和女仆的｜吃什么｜我很可爱，请给我token",12);
+  Add("phrases","滚动短句","坏了，用户彻底怒了｜龙，可是帝王之征啊｜我是不能同时当你的妈妈、老婆和女仆的｜吃什么｜我很可爱，请给我token｜我将用最真实最不饶弯子......",12);
   Add("sync","其他连接状态","{状态}",11.5f);
   Add("syncday","足迹更新","足迹更新 · {时间}",11.5f);
   group="手动填写";

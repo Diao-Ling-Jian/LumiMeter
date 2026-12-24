@@ -92,6 +92,8 @@ internal sealed class WorkspaceFeed:IDisposable {
     while(queue.Count>150)queue.TryDequeue(out ignored);
    }
   }catch(IOException){}catch(UnauthorizedAccessException){}catch(ArgumentException){}
+  catch(NotSupportedException){Limited=true;}
+  catch(System.Security.SecurityException){Limited=true;}
  }
  void Index(){
   var todo=new Queue<string>();todo.Enqueue(root);

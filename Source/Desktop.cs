@@ -63,7 +63,7 @@ sealed class DesktopMenu:ToolStripProfessionalRenderer {
    case "配色":return "\uE790";
    case "位置":return "\uE7C2";
    case "动效":return "\uE9D9";
-   case "提示音":return "\uE767";case "额度提醒":return "\uEA8F";
+   case "提示":return "\uEA8F";
    case "数据":return "\uE9D2";
    case "刷新":return "\uE72C";
    case "登录待命":return "\uE7E8";

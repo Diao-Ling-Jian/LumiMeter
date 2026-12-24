@@ -76,17 +76,26 @@ partial class Meter {
    }
    skySeason=season;
   }
-  if(outline!=null)using(var pen=new Pen(Color.FromArgb(95,174,207,255),.75f))g.DrawLines(pen,outline);
+  var state=backgroundZoom>1?g.Save():null;
+  if(state!=null)g.SetClip(new RectangleF(0,0,392,CH),System.Drawing.Drawing2D.CombineMode.Intersect);
+  if(outline!=null)using(var pen=new Pen(Color.FromArgb(95,174,207,255),.75f)){
+   if(state==null)g.DrawLines(pen,outline);
+   else for(int i=1;i<outline.Length;i++)g.DrawLine(pen,StarPoint(outline[i-1]),StarPoint(outline[i]));
+  }
+  float size=(float)Math.Sqrt(backgroundZoom);
   foreach(var light in lights){
-   float x=light.Point.X,y=light.Point.Y;
+   var p=StarPoint(light.Point);
+   float x=p.X,y=p.Y;
+   if(state!=null&&(x<0||x>=392||y<0||y>=CH))continue;
    float wave=(float)(.5+.5*Math.Sin(seconds*light.Rate+light.Phase));
-   float r=light.Radius*(.88f+.24f*wave);
+   float r=size*light.Radius*(.88f+.24f*wave);
    if(light.Radius>1){
     Dot(g,x,y,3*r,Color.FromArgb(23,light.Color));
     Dot(g,x,y,1.7f*r,Color.FromArgb(51,light.Color));
    }
    Dot(g,x,y,r,Color.FromArgb((int)(108+146*wave),light.Color));
   }
+  if(state!=null)g.Restore(state);
  }
 }
 }

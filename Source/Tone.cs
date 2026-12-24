@@ -68,7 +68,7 @@ partial class Meter {
     var data=Tone.Read(picker.FileName);
     Tone.Store(Tone.PathName,data);
     completion.SetSound(data);cfg.UseImportedSound=true;Save();
-    Notice(T("已选用导入的提示音"),cfg.CompletionSound?T("将在工作完成后播放。"):T("提示音当前已关闭，可在提示音菜单中启用。"));
+    Notice(T("已选用导入的提示音"),cfg.CompletionSound?T("将在工作完成后播放。"):T("提示音当前已关闭，可在「提示 → 提示音」中启用。"));
    }
   }catch(InvalidDataException){
    MessageBox.Show(T("请选择15秒以内、8 MB 以下的 PCM WAV 文件，支持8或16位、单声道或双声道，采样率8–96 kHz。"),T("无法导入提示音"));

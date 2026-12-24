@@ -23,9 +23,10 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // See AGENTS.md for prerelease numbering.
- internal const string Version="1.4Pre-3",NumericVersion="1.4.0.3";
+ internal const string Version="1.4",NumericVersion="1.4.0.0";
  internal const string Title="LumiMeter "+Version;
 }
+#if !STANDBY
 public class Position {
  public double X=1,Y=.11;
  public string ScreenId="";
@@ -84,7 +85,7 @@ public partial class Settings {
   if(!first)try{
    var s=new JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(FileName,Encoding.UTF8));
    if(s.Mode>=0&&s.Mode<=3&&s.Tab>=0&&s.Tab<=2&&s.Period>=0&&s.Period<=2&&s.Theme>=0&&s.Theme<=3&&
-     s.Follow.Ok()&&s.Free.Ok()&&new[]{10,20,60}.Contains(s.Interval)&&new[]{0,5,10,20,30}.Contains(s.Alert))return s;
+     new[]{10,20,60}.Contains(s.Interval)&&new[]{0,5,10,20,30}.Contains(s.Alert))return s;
   }catch{}
   var initial=new Settings();
   try{var prev=File.ReadAllText(Path.Combine(Folder,"display.txt")).Split(',').Select(int.Parse).ToArray();
@@ -108,6 +109,7 @@ public partial class Settings {
   finally{try{if(File.Exists(temp))File.Delete(temp);}catch{}}
  }
 }
+#endif
 static class StartupLink {
  // Only manage this program's shortcut, for the current user.
  public static string PathName {get{var dir=Environment.GetFolderPath(Environment.SpecialFolder.Startup);var path=Path.Combine(dir,"LumiMeter.lnk");
@@ -147,9 +149,9 @@ static class Native {
  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr ctx);
  [DllImport("user32.dll")] public static extern uint GetDpiForWindow(IntPtr hwnd);
  [DllImport("dwmapi.dll")] static extern int DwmGetWindowAttribute(IntPtr h,int attr,out Box box,int size);
- [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr icon);
  [StructLayout(LayoutKind.Sequential)] struct Box{public int L,T,R,B;}
  public static int Pid(IntPtr h){int id;GetWindowThreadProcessId(h,out id);return id;}
+#if !STANDBY
  public static bool Match(IntPtr h,out string bundled){
   bundled=null;if(h==IntPtr.Zero)return false;
   try{using(var proc=Process.GetProcessById(Pid(h))){
@@ -159,6 +161,7 @@ static class Native {
     return true;
   }}catch{return false;}
  }
+#endif
  delegate bool WindowVisitor(IntPtr h,IntPtr param);
  [DllImport("user32.dll")] static extern bool EnumWindows(WindowVisitor visitor,IntPtr data);
  internal static IntPtr[] Hosts(){

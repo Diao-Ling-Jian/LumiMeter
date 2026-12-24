@@ -75,7 +75,7 @@ static class Smoke {
     var pin=((ToolStripMenuItem)menu["位置"]).DropDownItems[0] as ToolStripMenuItem;
     Check(pin.Text=="独立置顶预览"&&pin.Checked,"pin state");
     pin.PerformClick();Check(!Get<bool>(m,"preview"),"unpin via menu");
-    Check(menu["额度提醒"]==null&&((ToolStripMenuItem)menu["数据"]).DropDownItems["额度提醒"]!=null,"alerts moved");
+    Check(menu["额度提醒"]==null&&((ToolStripMenuItem)menu["数据"]).DropDownItems["额度提醒"]==null&&((ToolStripMenuItem)menu["提示"]).DropDownItems["额度提醒"]!=null,"alerts moved");
     Check(((ToolStripMenuItem)menu["刷新"]).DropDownItems[1] is ToolStripMenuItem,"intervals first");
    }
    settings.English=true;Run(m,"BuildMenu");
@@ -90,7 +90,7 @@ static class Smoke {
   using(var editor=new Designer(settings)){
    var groups=Get<ComboBox>(editor,"group");
    Check(String.Join("/",groups.Items.Cast<string>())=="正常/精彩/手动填写/连接详情/额度提醒/专注提醒","groups");
-   Check(Meter.SplitLines(editor.Work.Get("phrases").Pattern).SequenceEqual(new[]{"坏了，用户彻底怒了","龙哥就是龙！","我是不能同时当你的妈妈、老婆和女仆的","吃什么","我很可爱，请给我token"}),"default phrases");
+   Check(Meter.SplitLines(editor.Work.Get("phrases").Pattern).SequenceEqual(new[]{"坏了，用户彻底怒了","龙，可是帝王之征啊","我是不能同时当你的妈妈、老婆和女仆的","吃什么","我很可爱，请给我token","我将用最真实最不饶弯子......"}),"default phrases");
    using(var image=new Bitmap(420,45))using(var graphics=Graphics.FromImage(image)){
     var longLine="长长长长长长长长长长长长长长尾";
     Meter.InkText(graphics,new Letter{Size=30},longLine,new RectangleF(0,0,160,40),Color.White,0);
@@ -210,7 +210,7 @@ static class Smoke {
     var p=Point.Round(new PointF(sirius.Point.X*scale,sirius.Point.Y*scale));
     m.TrackStar(p,0);m.TrackStar(new Point(p.X+1,p.Y),1);
     Check(m.HighlightedHip(1.999)==0&&m.HighlightedHip(2)==32349,"two second dwell");
-    m.previewTime=2;
+    m.previewTime=2.3;
     using(var image=Capture(m))Check(Get<Bitmap>(m,"starCard")!=null,"draw cached info");
     if(scale==2)Save(m,"star-info");
     Run(m,"OnMouseLeave",EventArgs.Empty);
@@ -219,6 +219,24 @@ static class Smoke {
     Check(m.HighlightedHip(4)==0,"shortcut cancels dwell");
    }
    Save(m,"background");
+   Check(Meter.StarReveal(2)==0&&Meter.StarReveal(2.14)>.49&&Meter.StarReveal(2.14)<.51&&Meter.StarReveal(2.3)==1,"smooth star reveal");
+   Point anchor=Point.Round(new PointF(sirius.Point.X*m.scale,sirius.Point.Y*m.scale));
+   Check(!m.ZoomBackground(anchor,120,false)&&!m.ZoomBackground(new Point(830,52),120,true),"plain wheel and toolbar");
+   Check(m.ZoomBackground(anchor,120,true)&&Math.Abs(Get<float>(m,"backgroundZoom")-1.2f)<.001,"zoom step");
+   Check(m.HighlightedHip(4.31)==32349,"zoom keeps selected position");
+   m.previewTime=4.44;
+   using(var b=Capture(m))Check(Get<Bitmap>(m,"starCard")!=null,"intermediate animation frame");
+   m.previewTime=4.7;
+   Save(m,"zoom");
+   Check(m.ZoomBackground(anchor,7200,true)&&Get<float>(m,"backgroundZoom")==6,"zoom limit");
+   var target=SeasonalSky.Project(3,true).Single(l=>l.Hip==24436);
+   m.ZoomBackground(anchor,-7200,true);
+   Check(Get<float>(m,"backgroundZoom")==1&&Get<PointF>(m,"zoomOffset")==PointF.Empty,"reset map");
+   m.ZoomBackground(anchor,120,true);
+   var q=Point.Round(new PointF(anchor.X+(target.Point.X*m.scale-anchor.X)*1.2f,anchor.Y+(target.Point.Y*m.scale-anchor.Y)*1.2f));
+   m.TrackStar(q,5);
+   Check(m.HighlightedHip(7)==24436,"hit testing another star after zoom");
+   m.ZoomBackground(anchor,-120,true);Run(m,"OnMouseLeave",EventArgs.Empty);
    var mouse=new MouseEventArgs(MouseButtons.None,0,(int)(sirius.Point.X*m.scale),(int)(sirius.Point.Y*m.scale),0);
    m.previewTime=null;
    Run(m,"OnMouseMove",mouse);
@@ -240,8 +258,9 @@ static class Smoke {
    for(int mode=0;mode<4;mode++){
     s.Mode=mode;s.Theme=mode;m.LayoutCard();var size=m.Size;
     toggle.PerformClick();m.regions.Clear();
+    Check(m.ZoomBackground(new Point(300,200),240,true),"all themes support zoom");
     using(var b=Capture(m))Check(m.Width==892&&m.regions.Count==0&&m.ViewAt(new Point(830,532))==3,"background from every mode");
-    toggle.PerformClick();Check(m.Size==size&&s.Mode==mode,"return to original mode");
+    toggle.PerformClick();Check(Get<float>(m,"backgroundZoom")==1&&m.Size==size&&s.Mode==mode,"return to original mode");
    }
    toggle.PerformClick();Run(m,"ChooseView",1);Check(!s.BackgroundOnly&&s.Mode==2&&s.Tab==1,"shortcut exits background");
    m.Stop();
@@ -251,8 +270,8 @@ static class Smoke {
   Check(!typeof(Meter).GetFields(flags).Any(x=>x.FieldType==typeof(ToolTip))&&!Words.Index.Keys.Any(x=>x.StartsWith("tip.")),"no hover popup");
   Run(m,"ClearData");Run(m,"Success",Sample(66,72,101));Run(m,"Success",Sample(99,68,295));
   Check(Reading.Change(m.baseline,m.online,0)==0&&Reading.Change(m.baseline,m.online,1)==4,"independent windows");
-  Set(m,"sessionNote","old session");Run(m,"ClearData");
-  Check(Get<string>(m,"sessionNote")==""&&m.online==null&&m.baseline==null,"switch account");
+  m.focusBase=m.online;Run(m,"ClearData");
+  Check(m.focusBase==null&&m.online==null&&m.baseline==null,"switch account");
   for(int i=0;i<14;i++)Run(m,"Error","test");
   Check(Get<int>(m,"failures")==5&&Get<DateTime>(m,"nextRead")>DateTime.UtcNow.AddSeconds(470),"bounded backoff");
   Run(m,"RefreshNow");var limit=Get<DateTime>(m,"manualRefresh");Run(m,"RefreshNow");
@@ -269,7 +288,9 @@ static class Smoke {
    var colors=((ToolStripMenuItem)items[1]).DropDownItems;
    Check(colors[0].Text=="经典"&&colors.Count==(day?3:4)&&colors[1].Text==(day?"青松":"极夜"),"theme order");
    Check(s.Theme==0&&Get<int>(m,"activeTheme")== (day?1:0),"time");
-   var choices=items.OfType<ToolStripMenuItem>().Single(x=>x.Text=="提示音").DropDownItems;
+   var notifications=((ToolStripMenuItem)items["提示"]).DropDownItems;
+   Check(notifications.Count==2&&notifications[0].Text=="提示音"&&notifications[1].Text=="额度提醒","notification sections");
+   var choices=((ToolStripMenuItem)notifications["提示音"]).DropDownItems;
    Check(choices[0].Text=="启用提示音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
    choices[0].PerformClick();Check(!s.CompletionSound,"mute");choices[0].PerformClick();
    s.UseImportedSound=true;choices[2].PerformClick();Check(!s.UseImportedSound&&s.CompletionSound,"default");
@@ -561,19 +582,19 @@ static class Smoke {
       using(var b=Capture(Get<Proof>(designer,"preview"))){}
      }
      designer.SelectField("phrases");Save(designer,"editor");
-     Check(designer.sentences.Count==5,"split existing phrases");
-     designer.InsertPhrase();Check(designer.sentences.Count==6,"new card");
-     designer.sentences[5].Text="单独输入|测试";
+     Check(designer.sentences.Count==6,"split existing phrases");
+     designer.InsertPhrase();Check(designer.sentences.Count==7,"new card");
+     designer.sentences[6].Text="单独输入|测试";
      Check(Meter.SplitLines(designer.Work.Get("phrases").Pattern).Last()=="单独输入|测试","literal pipe");
      var json=new JavaScriptSerializer();
      var roundTrip=json.Deserialize<Settings>(json.Serialize(designer.Work));
      roundTrip.EnsureStyles();
      Check(Meter.SplitLines(roundTrip.Get("phrases").Pattern).Last()=="单独输入|测试","saved single sentence");
-     designer.InsertPhrase();Check(designer.sentences.Count==7,"scrollable cards");
-     designer.RemovePhrase(designer.sentences[6]);
-     designer.RemovePhrase(designer.sentences[5]);Check(designer.sentences.Count==5,"remove card");
+     designer.InsertPhrase();Check(designer.sentences.Count==8,"scrollable cards");
+     designer.RemovePhrase(designer.sentences[7]);
+     designer.RemovePhrase(designer.sentences[6]);Check(designer.sentences.Count==6,"remove card");
      designer.SelectField("title");designer.SelectField("phrases");
-     Check(designer.sentences.Count==5,"restore cards");
+     Check(designer.sentences.Count==6,"restore cards");
      designer.pattern.Text="第一句｜第二句";
      Check(designer.Work.Get("phrases").Pattern=="第一句｜第二句","editable lines");
      var example=designer.Example;
@@ -582,12 +603,20 @@ static class Smoke {
      using(var first=Capture(example)){
       Check(example.regions.ContainsKey("phrases")&&example.regions.ContainsKey("syncday")&&
        !example.regions["phrases"].IntersectsWith(example.regions["syncday"]),"history footer");
-      example.previewTime=5;
-      using(var second=Capture(example)){
-       int diff=0;
-       for(int x=300;x<366;x++)for(int y=254;y<274;y++)
-        if(first.GetPixel(x,y)!=second.GetPixel(x,y))diff++;
-       Check(diff>25,"next phrase");
+      // Compare only the text. The sky changes continuously behind it.
+      Func<double,Bitmap> phrase=t=>{
+       example.previewTime=t;
+       var layer=new Bitmap(example.Width,example.Height);
+       using(var g=Graphics.FromImage(layer))Run(example,"ScrollLines",g);
+       return layer;
+      };
+      using(var initial=phrase(0))using(var same=phrase(5))using(var next=phrase(7)){
+       int changed=0,diff=0;
+       for(int x=300;x<366;x++)for(int y=254;y<274;y++){
+        if(initial.GetPixel(x,y)!=same.GetPixel(x,y))changed++;
+        if(initial.GetPixel(x,y)!=next.GetPixel(x,y))diff++;
+       }
+       Check(changed==0&&diff>25,"seven second phrase interval");
       }
      }
      designer.pattern.Text="";
@@ -635,7 +664,7 @@ static class Smoke {
      var gear=new MouseEventArgs(MouseButtons.Left,1,415,261,0);
      Run(m,"Press",m,gear);Run(m,"Release",m,gear);
      Check(menu.Visible&&s.Tab==0,"gear opens settings");
-     var sounds=((ToolStripMenuItem)menu.Items[6]).DropDownItems;
+     var sounds=((ToolStripMenuItem)((ToolStripMenuItem)menu.Items["提示"]).DropDownItems["提示音"]).DropDownItems;
      var vol=sounds.OfType<ToolStripMenuItem>().First(x=>x.Text.StartsWith("音量"));
      var bar=(VolumeSlider)((ToolStripControlHost)vol.DropDownItems[0]).Control;
      Run(bar,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,bar.Width/2,15,0));
@@ -647,13 +676,16 @@ static class Smoke {
      bar.Value=62;Save(bar,"volume");menu.Close();
      foreach(int theme in new[]{0,1,2,3}){
       s.Theme=theme;m.LayoutCard();menu.Show(new Point(25,25));menu.Update();
-      var soundMenu=(ToolStripMenuItem)menu.Items[6];
+      var notifications=(ToolStripMenuItem)menu.Items["提示"];
+      notifications.DropDown.Opacity=0;notifications.ShowDropDown();
+      if(theme==1)Save(notifications.DropDown,"notifications");
+      var soundMenu=(ToolStripMenuItem)notifications.DropDownItems["提示音"];
       var volumeMenu=soundMenu.DropDownItems.OfType<ToolStripMenuItem>().First(x=>x.Text.StartsWith("音量"));
       soundMenu.DropDown.Opacity=0;volumeMenu.DropDown.Opacity=0;
       soundMenu.ShowDropDown();volumeMenu.ShowDropDown();volumeMenu.DropDown.Update();
       Check(volumeMenu.DropDown.Visible&&volumeMenu.DropDown.ClientRectangle.Contains(volumeMenu.DropDownItems[0].Bounds),"volume popup");
       Save(volumeMenu.DropDown,"volume-"+theme);
-      volumeMenu.HideDropDown();soundMenu.HideDropDown();
+      volumeMenu.HideDropDown();soundMenu.HideDropDown();notifications.HideDropDown();
       var exit=menu.Items[menu.Items.Count-1];
       foreach(bool hover in new[]{false,true}){
        if(hover)exit.Select();
@@ -779,6 +811,16 @@ static class Smoke {
    using(var audio=new System.Media.SoundPlayer(Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))){audio.Load();Check(audio.IsLoadCompleted,"audio");}
    var old=new Settings();old.Texts["n.used"]=new Letter{Pattern="已用 {已用}",Bold=true};
    old.EnsureStyles();Check(old.Texts["n.used"].Pattern=="已用{已用}"&&old.Texts["n.used"].Bold,"spacing migration");
+   old.Texts["phrases"]=new Letter{Pattern="坏了，用户彻底怒了｜龙哥就是龙！｜我是不能同时当你的妈妈、老婆和女仆的｜吃什么｜我很可爱，请给我tokennnnnnnnnnnnnnnnnnnnnnn",Bold=true};
+   old.EnsureStyles();
+   Check(old.Get("phrases").Pattern==Words.Index["phrases"].Default.Pattern&&old.Get("phrases").Bold,"previous phrases migrate");
+   old.Texts["phrases"].Pattern="保留自定义｜其他短句";old.EnsureStyles();
+   Check(old.Get("phrases").Pattern=="保留自定义｜其他短句","keep custom phrases");
+   old.Texts["phrases"].Pattern=String.Join("｜",Enumerable.Repeat("x",257));
+   old.Follow=null;old.Free=new Position{X=double.NaN};old.WatchFolder=null;old.EnsureStyles();
+   Check(!old.Texts.ContainsKey("phrases")&&old.Follow.Ok()&&old.Free.Ok()&&old.WatchFolder=="","damaged preferences isolated");
+   var closing=Meter.Example(new Settings());closing.Dispose();closing.Dispose();
+   Check(Get<bool>(closing,"finished"),"disposing form stops background work");
    PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }

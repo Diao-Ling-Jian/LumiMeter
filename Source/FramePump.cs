@@ -80,6 +80,7 @@ sealed class FramePump:IDisposable {
      if(Interlocked.Exchange(ref pending,1)!=0)continue;
      try{owner.BeginInvoke(new Action(Dispatch));}
      catch(InvalidOperationException){Interlocked.Exchange(ref pending,0);}
+     catch(System.ComponentModel.InvalidAsynchronousStateException){Interlocked.Exchange(ref pending,0);}
     }
    }
   }

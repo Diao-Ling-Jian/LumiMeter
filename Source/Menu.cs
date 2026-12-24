@@ -71,7 +71,8 @@ partial class Meter {
   foreach(int minutes in new[]{15,25,45,60}){int n=minutes;Item(focus,n+T("分钟"),()=>FocusTimer(n));}
   Item(focus,"自定义…",CustomFocus);
   if(focusEnd>DateTime.UtcNow)Item(focus,"结束计时",()=>FocusTimer(0));
-  var sound=Item(m,"提示音").DropDownItems;
+  var notifications=Item(m,"提示").DropDownItems;
+  var sound=Item(notifications,"提示音").DropDownItems;
   Item(sound,"启用提示音",()=>{cfg.CompletionSound=!cfg.CompletionSound;completion.MutePending();Save();},cfg.CompletionSound);
   sound.Add(new ToolStripSeparator());
   Item(sound,"默认",()=>SelectSound(false),!cfg.UseImportedSound);
@@ -89,14 +90,14 @@ partial class Meter {
   volume.DropDownItems.Add(new ToolStripControlHost(slider){AutoSize=false,Size=slider.Size,Margin=Padding.Empty});
   volume.DropDownClosed+=(o,e)=>Save();
   Item(sound,"试听",()=>completion.Play());
+  var alerts=Item(notifications,"额度提醒").DropDownItems;
+  Item(alerts,"检测到重置时通知",()=>{cfg.ResetNotice=!cfg.ResetNotice;Save();},cfg.ResetNotice);
+  foreach(int value in new[]{30,20,10,5,0}){int n=value;Item(alerts,n>0?T("降至")+n+T("%时通知"):"关闭低额度通知",()=>{cfg.Alert=n;Save();},cfg.Alert==n);}
   var data=Item(m,"数据").DropDownItems;
   Item(data,"官方在线查询",()=>{cfg.Online=!cfg.Online;ClearData();Save();},cfg.Online);
   Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;StopFeed();completion.Reset();trace.Clear();traceOffset=0;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
   Item(data,"手动填写剩余百分比",Manual,hand!=null);
   Item(data,"恢复内置组件",()=>{cfg.ChosenExe="";cli=DesktopCli.Bundled();processCli=null;ClearData();Save();},String.IsNullOrEmpty(cfg.ChosenExe));
-  var alerts=Item(data,"额度提醒").DropDownItems;
-  Item(alerts,"检测到重置时通知",()=>{cfg.ResetNotice=!cfg.ResetNotice;Save();},cfg.ResetNotice);
-  foreach(int value in new[]{30,20,10,5,0}){int n=value;Item(alerts,n>0?T("降至")+n+T("%时通知"):"关闭低额度通知",()=>{cfg.Alert=n;Save();},cfg.Alert==n);}
   var normalPeriod=Item(data,"单仪表盘周期").DropDownItems;
   PeriodItems(normalPeriod,false);
   var refresh=Item(m,"刷新").DropDownItems;

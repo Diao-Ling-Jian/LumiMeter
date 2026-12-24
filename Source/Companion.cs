@@ -12,14 +12,7 @@ partial class Meter {
  static readonly Bitmap Art=LoadPortrait();
  static Bitmap LoadPortrait(){
   using(var stream=typeof(Meter).Assembly.GetManifestResourceStream("Buddy.png"))
-  using(var original=new Bitmap(stream)){
-   var result=new Bitmap(192,192);
-   using(var g=Graphics.FromImage(result)){
-    g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-    g.DrawImage(original,0,0,192,192);
-   }
-   return result;
-  }
+  using(var cache=new Bitmap(stream))return cache.Clone(new Rectangle(0,0,cache.Width,cache.Height),cache.PixelFormat);
  }
  bool buddyDown;
  // Exact damped spring solution. Preserve velocity when reversing mid-bounce.
@@ -91,8 +84,9 @@ partial class Meter {
   }
   if(lines.Length==0)return;
   double t=Math.Max(0,now-lineStart);
-  int index=(int)(t/5)%lines.Length;
-  float u=lines.Length<2?0:(float)Math.Max(0,(t%5-4.35)/.65);
+  const double period=7,transition=.65;
+  int index=(int)(t/period)%lines.Length;
+  float u=lines.Length<2?0:(float)Math.Max(0,(t%period-(period-transition))/transition);
   u=u*u*(3-2*u);
   var state=g.Save();
   g.SetClip(box,CombineMode.Intersect);

@@ -19,7 +19,7 @@ partial class Meter:Form {
  internal Reading online,log,hand,baseline,focusBase;
  internal Activity activity;
  internal string failure="",activityFailure="";
- string cli,processCli,sessionNote="";
+ string cli,processCli;
  internal DateTime focusEnd=DateTime.MinValue;
  DateTime lastStep,lastVisible,nextRead,nextLog,nextUsage,bindTime,lastNotice,lastPaint,manualRefresh;
  bool modalOpen,stepping;
@@ -81,7 +81,12 @@ partial class Meter:Form {
   LocationChanged+=(s,e)=>ClearStar();
   completion.HostsChanged=HostsChanged;
   completion.WindowEvent=AddTrace;
-  MouseWheel+=(s,e)=>{if(!cfg.BackgroundOnly&&cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));};
+  MouseWheel+=(s,e)=>{
+   if(ZoomBackground(e.Location,e.Delta,(ModifierKeys&Keys.Alt)!=0)){
+    var handled=e as HandledMouseEventArgs;
+    if(handled!=null)handled.Handled=true;
+   }else if(!cfg.BackgroundOnly&&cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));
+  };
   tick.Interval=260;tick.Tick+=(s,e)=>Step();
   Desktop.Curve(menu,DesktopMenu.Radius(Font));
   Desktop.Curve(quick,DesktopMenu.Radius(Font));
@@ -102,7 +107,10 @@ partial class Meter:Form {
   LayoutCard();
  }
  void Post(Action a){
-  if(!finished&&IsHandleCreated)try{BeginInvoke(new Action(()=>{if(!finished)a();}));}catch(InvalidOperationException){}
+  if(finished||!IsHandleCreated||Disposing||IsDisposed)return;
+  try{BeginInvoke(new Action(()=>{if(!finished)a();}));}
+  catch(InvalidOperationException){} // Handle released after checking.
+  catch(System.ComponentModel.InvalidAsynchronousStateException){}
  }
  internal void Start(bool first,bool silent){
   var unused=Handle;
@@ -297,20 +305,19 @@ partial class Meter:Form {
  }
  void ClearData(){
   StopFeed();completion.Reset();trace.Clear();traceOffset=0;
-  sessionNote="";CloseCustomNotice();manualRefresh=DateTime.MinValue;
+  CloseCustomNotice();manualRefresh=DateTime.MinValue;
   generation++;pipe.Dispose();online=log=baseline=hand=focusBase=null;activity=null;
   activityFailure=failure="";failures=0;nextRead=nextLog=nextUsage=DateTime.MinValue;InvalidateContent();
  }
  internal void FocusTimer(int mins){
   if(mins<0||mins>MaxFocusMinutes)return;
-  if(mins==0){focusEnd=DateTime.MinValue;focusBase=null;sessionNote="";InvalidateContent();return;}
-  focusEnd=DateTime.UtcNow.AddMinutes(mins);focusBase=Fresh?online:null;sessionNote="";
+  if(mins==0){focusEnd=DateTime.MinValue;focusBase=null;InvalidateContent();return;}
+  focusEnd=DateTime.UtcNow.AddMinutes(mins);focusBase=Fresh?online:null;
   DisplayNotice("alert.begin",new NoticeLine("alert.count",mins.ToString()));InvalidateContent();
  }
  void FinishFocus(){
   focusEnd=DateTime.MinValue;int k=Single>=0?Single:0;var delta=Fresh?Reading.Change(focusBase,online,k):null;
   var detail=delta.HasValue?new NoticeLine("alert.change",Fmt(delta.Value)):new NoticeLine("alert.rest");
-  sessionNote=Compose(detail.Key,detail.Args);
   DisplayNotice("alert.end",detail);focusBase=null;InvalidateContent();
  }
 }

@@ -175,7 +175,10 @@ partial class Meter {
   layerSecond=-1;
  }
  protected override void Dispose(bool disposing){
-  if(disposing){ClearStar();ReleaseLayer();if(voice!=null)voice.Dispose();}
+  if(disposing){
+   Stop();ClearStar();ReleaseLayer();
+   if(voice!=null){voice.Dispose();voice=null;}
+  }
   base.Dispose(disposing);
  }
  void Outline(Graphics g,int w,int h,int radius){
