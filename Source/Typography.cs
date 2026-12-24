@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Drawing;
@@ -19,6 +19,9 @@ public sealed class Letter {
  }
 }
 public partial class Settings {
+ public bool English;
+ public Dictionary<string,Letter> EnglishTexts=new Dictionary<string,Letter>();
+ internal Dictionary<string,Letter> ActiveTexts{get{return English?EnglishTexts:Texts;}}
  public int AnimationFps=165;
  public int NormalPeriod=2,NormalView=0;
  public Dictionary<string,Letter> Texts=new Dictionary<string,Letter>();
@@ -27,23 +30,39 @@ public partial class Settings {
   if(NormalView<0||NormalView>2)NormalView=0;
   if(NormalPeriod<0||NormalPeriod>2)NormalPeriod=2;
   if(Texts==null)Texts=new Dictionary<string,Letter>();
-  foreach(var key in Texts.Keys.ToArray()){
-   var t=Texts[key];
+  if(EnglishTexts==null)EnglishTexts=new Dictionary<string,Letter>();
+  ValidateStyles(Texts);
+  ValidateStyles(EnglishTexts);
+ }
+ static void ValidateStyles(Dictionary<string,Letter> styles){
+  foreach(var key in styles.Keys.ToArray()){
+   var t=styles[key];
    Field field;
    if(t!=null&&t.Pattern!=null&&t.Pattern.Length<=480&&Words.Index.TryGetValue(key,out field)){
     var compact=Regex.Replace(t.Pattern,@"(?<=[一-龥]) (?=[0-9{])|(?<=[0-9}%]) (?=[一-龥])","").Replace("剩余 (%)","剩余(%)");
     if(compact==field.Default.Pattern)t.Pattern=compact;
    }
    if(!Words.Index.ContainsKey(key)||t==null||t.Pattern==null||t.Family==null||t.Pattern.Length>(key=="phrases"?131072:480)||
-      t.Family.Length>180||!(t.Size>=6&&t.Size<=96))Texts.Remove(key);
+      t.Family.Length>180||!(t.Size>=6&&t.Size<=96))styles.Remove(key);
   }
  }
- public Letter Get(string id){Letter value;return Texts.TryGetValue(id,out value)?value:Words.Index[id].Default;}
+ public Letter Get(string id){Letter value;return ActiveTexts.TryGetValue(id,out value)?value:English?Words.Index[id].EnglishDefault:Words.Index[id].Default;}
 }
 sealed class Field {
  public string Id,Group,Title;
- public string[] Keys;
- public Letter Default;
+ public string[] Keys,EnglishKeys;
+ public Letter Default,EnglishDefault;
+ public string Category{get{return Group.Split(' ')[0];}}
+ public string Label(bool english){
+  string prefix=Group.Contains(" · ")?Group.Substring(Group.IndexOf(" · ",StringComparison.Ordinal)+3).Replace(" / "," "):"";
+  string name=Title;
+  if(english){
+   prefix=String.Join(" ",prefix.Split(' ').Select(EnglishUI.Translate));
+   name=Regex.Replace(EnglishUI.Translate(name),@"^(5小时|每周|今天|\d+天前)(.+)$",m=>EnglishUI.Translate(m.Groups[1].Value).Replace("天前","d ago")+" "+EnglishUI.Translate(m.Groups[2].Value));
+   name=EnglishUI.Translate(name);
+  }
+  return prefix==""||prefix==name?name:prefix+" · "+name;
+ }
  public override string ToString(){return Title;}
 }
 static class Words {
@@ -53,6 +72,9 @@ static class Words {
  static void Add(string id,string title,string pattern,float size,bool bold=false,bool latin=false,string extra=""){
   var field=new Field{Id=id,Group=group,Title=title,Default=new Letter{Pattern=pattern,Size=size,Bold=bold,Family=latin?"Segoe UI":"Microsoft YaHei UI"},
    Keys=Regex.Matches(pattern+extra,@"\{[^{}]+\}").Cast<Match>().Select(m=>m.Value).Distinct().ToArray()};
+  field.EnglishKeys=field.Keys.Select(EnglishUI.Translate).ToArray();
+  field.EnglishDefault=field.Default.Copy();
+  field.EnglishDefault.Pattern=EnglishUI.Translate(pattern);
   All.Add(field);Index.Add(id,field);
  }
  static Words(){
@@ -110,7 +132,7 @@ static class Words {
   Add("waiting","活动读取状态","{状态}",15,true);Add("tip","无数据说明","足迹仅显示官方返回的 Token 统计",12);
   group="精彩 · 状态栏";
   Add("source","数据来源和时间","{来源}  {时间}",12);
-  Add("phrases","滚动短句","别戳我，我会嘎。｜额度我盯着，你喝口水。｜今天也在偷偷变聪明。｜脑洞不限量，放马过来！｜再想想，鸭力别太大。",12);
+  Add("phrases","滚动短句","坏了，用户彻底怒了｜龙哥就是龙！｜我是不能同时当你的妈妈、老婆和女仆的｜吃什么｜我很可爱，请给我token",12);
   Add("sync","其他连接状态","{状态}",11.5f);
   Add("syncday","足迹更新","足迹更新 · {时间}",11.5f);
   group="手动填写";
@@ -131,10 +153,11 @@ static class Words {
   Add("info.same","账号说明","使用同一账号及工作区、共享额度时，读数才对应 ChatGPT。",13);
   Add("info.change","切换账号提示","切换账号后请重新连接，并与「设置 → 用量」核对。",13);
   Add("info.drag","操作说明","拖动浮窗定位，按住 Alt 暂停吸附，右键切换配色。",13);
-  group="额度与专注提醒";
+  group="额度提醒";
   Add("alert.title","额度提醒标题","额度提醒",15,true);
   Add("alert.low","低额度内容","{周期}剩余{剩余}",13);
   Add("alert.reset","重置提醒内容","{周期}额度已重置",13);
+  group="专注提醒";
   Add("alert.begin","专注开始标题","专注计时已开始",15,true);
   Add("alert.count","开始提示","{分钟}分钟后提醒你休息。",13);
   Add("alert.end","专注结束标题","专注完成",15,true);
@@ -142,9 +165,9 @@ static class Words {
   Add("alert.rest","休息提醒","休息一下，活动活动肩颈",13);
  }
  public static string Expand(string id,Letter style,params string[] args){
-  var keys=Index[id].Keys;
+  var field=Index[id];var keys=field.Keys;
   if(keys.Length==0)return style.Pattern;
-  return Regex.Replace(style.Pattern,@"\{[^{}]+\}",m=>{int k=Array.IndexOf(keys,m.Value);return k>=0&&k<args.Length?args[k]??"":m.Value;});
+  return Regex.Replace(style.Pattern,@"\{[^{}]+\}",m=>{int k=Array.IndexOf(keys,m.Value);if(k<0)k=Array.IndexOf(field.EnglishKeys,m.Value);return k>=0&&k<args.Length?args[k]??"":m.Value;});
  }
 }
 partial class Meter {

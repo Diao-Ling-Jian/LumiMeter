@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Text;
 using System.Windows.Forms;
@@ -58,21 +58,21 @@ partial class Meter {
   try{
    var bytes=imported?Tone.Read(Tone.PathName):null;
    completion.SetSound(bytes);cfg.UseImportedSound=imported;Save();
-  }catch(Exception){MessageBox.Show("无法读取已有提示音，请重新导入。","提示音");}
+  }catch(Exception){MessageBox.Show(T("无法读取已有提示音，请重新导入。"),T("提示音"));}
  }
  void ImportSound(){
   modal=true;
   try{
-   using(var picker=new OpenFileDialog{Title="导入提示音 · PCM WAV，最长15秒",Filter="PCM 音频 (*.wav)|*.wav",RestoreDirectory=true}){
+   using(var picker=new OpenFileDialog{Title=T("导入提示音 · PCM WAV，最长15秒"),Filter=T("PCM 音频 (*.wav)|*.wav"),RestoreDirectory=true}){
     if(picker.ShowDialog()!=DialogResult.OK)return;
     var data=Tone.Read(picker.FileName);
     Tone.Store(Tone.PathName,data);
     completion.SetSound(data);cfg.UseImportedSound=true;Save();
-    Notice("已选用导入的提示音",cfg.CompletionSound?"将在工作完成后播放。":"提示音当前已关闭，可在提示音菜单中启用。");
+    Notice(T("已选用导入的提示音"),cfg.CompletionSound?T("将在工作完成后播放。"):T("提示音当前已关闭，可在提示音菜单中启用。"));
    }
   }catch(InvalidDataException){
-   MessageBox.Show("请选择15秒以内、8 MB 以下的 PCM WAV 文件，支持8或16位、单声道或双声道，采样率8–96 kHz。","无法导入提示音");
-  }catch(Exception){MessageBox.Show("请检查文件是否可读取，以及本地设置目录是否可写。","无法导入提示音");}
+   MessageBox.Show(T("请选择15秒以内、8 MB 以下的 PCM WAV 文件，支持8或16位、单声道或双声道，采样率8–96 kHz。"),T("无法导入提示音"));
+  }catch(Exception){MessageBox.Show(T("请检查文件是否可读取，以及本地设置目录是否可写。"),T("无法导入提示音"));}
   finally{modal=false;}
  }
 }

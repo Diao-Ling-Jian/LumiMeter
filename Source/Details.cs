@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Drawing.Text;
@@ -27,7 +27,7 @@ partial class Meter {
  void Dismiss(object sender,EventArgs args){CloseCustomNotice();}
  void DisplayNotice(string title,params NoticeLine[] details){
   if(!tray.Visible)return;
-  string body=String.Join("，",details.Select(d=>Compose(d.Key,d.Args)).Where(x=>x.Length>0));
+  string body=String.Join(cfg.English?", ":"，",details.Select(d=>Compose(d.Key,d.Args)).Where(x=>x.Length>0));
   if(Compose(title)==""&&body=="")return;
   if(!Visible){
    Notice(Compose(title),body.Length==0?" ":body);return;
@@ -55,7 +55,7 @@ partial class Meter {
   g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
   if(kind=="alert"){
    int y=8;
-   foreach(var n in new[]{new NoticeLine("alert.title"),new NoticeLine("alert.low","5小时","20%"),new NoticeLine("alert.reset","每周"),
+   foreach(var n in new[]{new NoticeLine("alert.title"),new NoticeLine("alert.low",T("5小时"),"20%"),new NoticeLine("alert.reset",T("每周")),
     new NoticeLine("alert.begin"),new NoticeLine("alert.count","25"),new NoticeLine("alert.end"),new NoticeLine("alert.change","4"),new NoticeLine("alert.rest")}){
     bool heading=n.Key=="alert.title"||n.Key=="alert.begin"||n.Key=="alert.end";
     DrawField(g,n.Key,22,y,362,34,heading?accent:ink,0,n.Args);y+=35;
@@ -76,16 +76,16 @@ partial class Meter {
     DrawField(g,"manual.ok",269,210,114,38,bg,1);
    }return;
   }
-  string state=hand!=null?"手动模式":!cfg.Online?"已停用在线查询":failure!=""?failure:pipe.Waiting?"正在查询":Fresh?"已连接":"等待 ChatGPT 前台窗口";
+  string state=hand!=null?T("手动模式"):!cfg.Online?T("已停用在线查询"):failure!=""?T(failure):pipe.Waiting?T("正在查询"):Fresh?T("已连接"):T("等待 ChatGPT 前台窗口");
   string path=String.IsNullOrEmpty(cfg.ChosenExe)?processCli??cli:cfg.ChosenExe;
-  string stamp=Current==null?"无":Current.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
+  string stamp=Current==null?T("无"):Current.At.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
   Desktop.Card(g,10,46,532,171,16,muted,Color.FromArgb(18,ink));
   DrawField(g,"info.title",21,7,510,40,ink,0);
-  DrawField(g,"info.state",21,53,510,30,accent,0,Sample?"已连接":state);
-  DrawField(g,"info.from",21,86,510,29,ink,0,Sample?"示例数据":Source,Sample?"12/20 10:18":stamp);
+  DrawField(g,"info.state",21,53,510,30,accent,0,Sample?T("已连接"):state);
+  DrawField(g,"info.from",21,86,510,29,ink,0,Sample?T("示例数据"):Source,Sample?"12/20 10:18":stamp);
   DrawField(g,"info.every",21,117,510,29,ink,0,cfg.Interval.ToString());
-  DrawField(g,"info.local",21,148,510,29,ink,0,cfg.Local?"允许":"关闭");
-  DrawField(g,"info.cli",21,179,510,33,ink,0,Sample?@"ChatGPT\resources\codex.exe":path??"未找到");
+  DrawField(g,"info.local",21,148,510,29,ink,0,cfg.Local?T("允许"):T("关闭"));
+  DrawField(g,"info.cli",21,179,510,33,ink,0,Sample?@"ChatGPT\resources\codex.exe":path??T("未找到"));
   Line(g,21,222,529,222,rail);
   DrawField(g,"info.same",21,230,510,31,hint,0);
   DrawField(g,"info.change",21,264,510,31,hint,0);
@@ -111,10 +111,10 @@ partial class Meter {
    using(var font=new Font("Segoe UI",Pixels(15),FontStyle.Regular,GraphicsUnit.Pixel)){
     var inputs=new TextBox[2];
     for(int i=0;i<2;i++){
-     inputs[i]=new TextBox{Left=Pixels(241),Top=Pixels(58+42*i),Width=Pixels(136),BorderStyle=BorderStyle.None,BackColor=muted,ForeColor=ink,TextAlign=HorizontalAlignment.Center,Font=font,MaxLength=12,AccessibleName=defaults[i]+"剩余(%)"};
+     inputs[i]=new TextBox{Left=Pixels(241),Top=Pixels(58+42*i),Width=Pixels(136),BorderStyle=BorderStyle.None,BackColor=muted,ForeColor=ink,TextAlign=HorizontalAlignment.Center,Font=font,MaxLength=12,AccessibleName=T(defaults[i])+T("剩余(%)")};
      f.Controls.Add(inputs[i]);
     }
-    var ok=new Button{FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,BackColor=ink,AccessibleName="保存",Bounds=new Rectangle(Pixels(268),Pixels(210),Pixels(116),Pixels(38))};
+    var ok=new Button{FlatStyle=FlatStyle.Flat,Cursor=Cursors.Hand,BackColor=ink,AccessibleName=T("保存"),Bounds=new Rectangle(Pixels(268),Pixels(210),Pixels(116),Pixels(38))};
     ok.FlatAppearance.BorderSize=0;Desktop.Curve(ok,Pixels(19));
     ok.Paint+=(s,e)=>{
      var g=e.Graphics;g.ScaleTransform(scale,scale);

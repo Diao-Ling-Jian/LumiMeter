@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -41,6 +41,66 @@ static class Smoke {
   return new Reading{At=DateTime.UtcNow,Plan="PLUS",Source=Origin.Account,Slot=new[]{
    new Limit{Left=hour,Reset=DateTime.UtcNow.AddMinutes(reset)},
    new Limit{Left=week,Reset=DateTime.UtcNow.AddDays(4)}}};
+ }
+ static void PreRelease(){
+  var settings=new Settings{Mode=2,Theme=3};
+  int[] seasons={3,3,0,0,0,1,1,1,1,2,2,3};
+  for(int i=0;i<12;i++)Check(SeasonalSky.Season(i+1)==seasons[i],"month "+i);
+  var anchors=new[]{new[]{69673,65474,57632},new[]{91262,97649,102098},new[]{677,113963,1067,113881},new[]{27989,25336,25930,24436,27366,26727,26311,32349}};
+  using(var m=Meter.Example(settings)){
+   m.scale=2;m.previewTime=1;m.sampleHour=11;
+   for(int i=0;i<4;i++){
+    var lights=SeasonalSky.Project(i);
+    foreach(int hip in anchors[i])Check(lights.Any(l=>l.Hip==hip),"missing star "+hip);
+    m.sampleMonth=new[]{3,6,10,12}[i];m.LayoutCard();
+    using(var b=Capture(m))Check(Get<int>(m,"skySeason")==i,"rendered season");
+    Save(m,"season-"+i);
+   }
+   foreach(float scale in new[]{1f,1.25f,1.5f,2f}){
+    m.scale=scale;m.LayoutCard();
+    Func<int,int> hit=y=>m.ViewAt(new Point((int)(415*scale),(int)(y*scale)));
+    Check(hit(261)==3&&hit(212)==5&&hit(25)==6,"side keys");
+    Run(m,"ChooseView",hit(212));Check(settings.Mode==3,"monitor shortcut");
+    Run(m,"ChooseView",hit(65));Check(settings.Mode==2&&settings.Tab==0,"back to expanded");
+    Run(m,"ChooseView",hit(25));Run(m,"BuildMenu");
+    var menu=Get<ContextMenuStrip>(m,"menu").Items;
+    var pin=((ToolStripMenuItem)menu["位置"]).DropDownItems[0] as ToolStripMenuItem;
+    Check(pin.Text=="独立置顶预览"&&pin.Checked,"pin state");
+    pin.PerformClick();Check(!Get<bool>(m,"preview"),"unpin via menu");
+    Check(menu["额度提醒"]==null&&((ToolStripMenuItem)menu["数据"]).DropDownItems["额度提醒"]!=null,"alerts moved");
+    Check(((ToolStripMenuItem)menu["刷新"]).DropDownItems[1] is ToolStripMenuItem,"intervals first");
+   }
+   settings.English=true;Run(m,"BuildMenu");
+   Check(Get<ContextMenuStrip>(m,"menu").Items["编辑"].Text=="Edit","translated menu");
+   Check(m.Compose("alert.low","5h","20%")=="5h: 20% left","English variables");
+   Check((string)typeof(Meter).GetMethod("TraceLabel",flags).Invoke(m,new object[]{"目录 · 访问  修改.txt"})=="Folder · Access  修改.txt","preserve file names");
+   Save(m,"expanded-en");
+   m.Stop();
+  }
+  settings.English=false;
+  Check(Words.All.Count==104&&Words.Index.Count==104,"1.3 field count");
+  using(var editor=new Designer(settings)){
+   var groups=Get<ComboBox>(editor,"group");
+   Check(String.Join("/",groups.Items.Cast<string>())=="正常/精彩/手动填写/连接详情/额度提醒/专注提醒","groups");
+   Check(Meter.SplitLines(editor.Work.Get("phrases").Pattern).SequenceEqual(new[]{"坏了，用户彻底怒了","龙哥就是龙！","我是不能同时当你的妈妈、老婆和女仆的","吃什么","我很可爱，请给我token"}),"default phrases");
+   editor.SelectField("title");editor.pattern.Text="自定义";
+   Run(editor,"Language");
+   Check(editor.Controls.Cast<Control>().Any(c=>c.Text=="Language")&&editor.pattern.Text=="Quota left","live language");
+   editor.pattern.Text="My quota";
+   foreach(var f in Words.All){
+    editor.SelectField(f.Id);
+    string rendered=Words.Expand(f.Id,f.EnglishDefault,f.Keys.Select(x=>"ok").ToArray());
+    Check(!rendered.Contains("{")&&!System.Text.RegularExpressions.Regex.IsMatch(rendered+f.Label(true)+f.EnglishDefault.Pattern,"[一-龥]"),"translation "+f.Id+" "+f.Label(true)+" "+rendered);
+    Check(editor.CurrentId==f.Id,"English field "+f.Id);
+   }
+   editor.SelectField("d0.left");Save(editor,"edit-en");
+   Run(editor,"Language");editor.SelectField("title");
+   Check(editor.pattern.Text=="自定义","saved Chinese");
+   Save(editor,"edit-zh");
+   var json=new JavaScriptSerializer();
+   var copy=json.Deserialize<Settings>(json.Serialize(editor.Work));copy.EnsureStyles();copy.English=true;
+   Check(copy.Get("title").Pattern=="My quota","saved English");
+  }
  }
  static void Data(){
   var json=@"{""rateLimits"":{""limitId"":""codex"",""primary"":{""windowDurationMins"":300,""usedPercent"":24},""secondary"":{""windowDurationMins"":10080,""usedPercent"":98}}}";
@@ -101,7 +161,7 @@ static class Smoke {
    Check(choices[0].Text=="启用提示音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
    choices[0].PerformClick();Check(!s.CompletionSound,"mute");choices[0].PerformClick();
    s.UseImportedSound=true;choices[2].PerformClick();Check(!s.UseImportedSound&&s.CompletionSound,"default");
-   Check(items[3].Text=="动效帧率"&&items[items.Count-2].Text=="连接详情"&&items[items.Count-3].Text=="编辑界面","menu");
+   Check(items[3].Text=="动效帧率"&&items[items.Count-2].Text=="连接详情"&&items[items.Count-3].Text=="编辑","menu");
   }
   for(int i=0;i<3;i++){Run(m,"SetHover",i);Check(m.Cursor==Cursors.Default,"pointer");}
   Run(m,"SetHover",-1);
@@ -455,7 +515,7 @@ static class Smoke {
      Check(m.Cursor==Cursors.Default,"default pointer");
      Check(m.Pose(start+.050).Height<43,"quick press squash");
      Check(Math.Abs(m.Pose(start+1).Height-45)<.01,"spring settles");
-     var gear=new MouseEventArgs(MouseButtons.Left,1,415,227,0);
+     var gear=new MouseEventArgs(MouseButtons.Left,1,415,261,0);
      Run(m,"Press",m,gear);Run(m,"Release",m,gear);
      Check(menu.Visible&&s.Tab==0,"gear opens settings");
      var sounds=((ToolStripMenuItem)menu.Items[6]).DropDownItems;
@@ -554,7 +614,7 @@ static class Smoke {
     Console.WriteLine("Animated paints with menu: "+count);
     menu.Close();m.Hide();Check(!pump.Enabled,"stop when hidden");
     for(int i=0;i<12;i++){
-     menu.Show(new Point(20,20));Check(menu.Visible&&menu.Items.Count==15,"reopen");
+     menu.Show(new Point(20,20));Check(menu.Visible&&menu.Items.Count==14&&menu.Items["数据"]!=null,"reopen");
      menu.Close();
     }
     m.Show();Check(pump.Enabled,"resume");
@@ -599,7 +659,7 @@ static class Smoke {
    using(var audio=new System.Media.SoundPlayer(Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))){audio.Load();Check(audio.IsLoadCompleted,"audio");}
    var old=new Settings();old.Texts["n.used"]=new Letter{Pattern="已用 {已用}",Bold=true};
    old.EnsureStyles();Check(old.Texts["n.used"].Pattern=="已用{已用}"&&old.Texts["n.used"].Bold,"spacing migration");
-   Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+   PreRelease();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }

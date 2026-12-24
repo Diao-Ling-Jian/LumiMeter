@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
@@ -51,7 +51,7 @@ sealed class DesktopMenu:ToolStripProfessionalRenderer {
    if(m==null)continue;
    m.Padding=new Padding(u+2,u+2,(root?5:3)*u,u+2);
    m.Margin=new Padding(0,m==menu.Items[0]?u:1,0,m==menu.Items[menu.Items.Count-1]?u:1);
-   if(root)m.Tag=Symbol(m.Text);
+   if(root)m.Tag=Symbol(m.Name);
    if(m.HasDropDownItems)Style(m.DropDown,font,false);
   }
   if(!(menu is ContextMenuStrip)&&menu.Region==null)Desktop.Curve(menu,Radius(font));
@@ -67,7 +67,7 @@ sealed class DesktopMenu:ToolStripProfessionalRenderer {
    case "数据":return "\uE9D2";
    case "刷新":return "\uE72C";
    case "登录待命":return "\uE7E8";
-   case "编辑界面":return "\uE70F";
+   case "编辑":return "\uE70F";
    case "连接详情":return "\uE946";
    default:return "\uE7E8";
   }
@@ -85,7 +85,7 @@ sealed class DesktopMenu:ToolStripProfessionalRenderer {
   int width=Math.Min(m.Width,e.ToolStrip.ClientSize.Width-m.Bounds.Left)-2*inset-1;
   if(width<1)return;
   int radius=Radius(m.Font)-inset+1;
-  if(m.Text.StartsWith("退出")){
+  if(m.Name.StartsWith("退出")){
    e.Graphics.SmoothingMode=SmoothingMode.AntiAlias;
    bool hot=m.Selected||m.Pressed;
    Desktop.Card(e.Graphics,inset,0,width,m.Height-1,radius,hot?Color.FromArgb(87,40,53):Color.FromArgb(73,35,47),hot?red:Color.FromArgb(73,35,47));
@@ -99,7 +99,7 @@ sealed class DesktopMenu:ToolStripProfessionalRenderer {
  }
  protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e){
   var m=e.Item as ToolStripMenuItem;
-  e.TextColor=e.Item.Text.StartsWith("退出")?red:ink;
+  e.TextColor=e.Item.Name.StartsWith("退出")?red:ink;
   if(m!=null&&m.Tag is string&&!m.Checked){
    using(var f=new Font("Segoe MDL2 Assets",e.TextFont.Size+1))
     TextRenderer.DrawText(e.Graphics,(string)m.Tag,f,new Rectangle(Shift(m),0,e.TextRectangle.Left,m.Height),e.TextColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);

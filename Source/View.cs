@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -68,8 +68,9 @@ partial class Meter {
  internal static Icon MakeIcon(){return Icon.ExtractAssociatedIcon(Application.ExecutablePath);}
  static string Fmt(double n){return n.ToString("0.##",CultureInfo.InvariantCulture);}
  static string Pct(double n){return n<0?"—":Fmt(n)+"%";}
- static string Num(double? n){
+ string Num(double? n){
   if(!n.HasValue)return "—";
+  if(cfg.English)return n>=1000000?Fmt(n.Value/1000000)+"M":n>=1000?Fmt(n.Value/1000)+"K":Fmt(n.Value);
   return n>=100000000?Fmt(Math.Round(n.Value/100000000,1))+"亿":n>=10000?Fmt(Math.Round(n.Value/10000,1))+"万":n.Value.ToString("N0",CultureInfo.InvariantCulture);
  }
  string FocusClock(){
@@ -82,6 +83,7 @@ partial class Meter {
   var t=w.Reset.Value-DateTime.UtcNow;
   if(t.TotalSeconds<=0)return "已到期，等待更新";
   if(!relative)return w.Reset.Value.ToLocalTime().ToString("MM/dd HH:mm")+"重置";
+  if(cfg.English)return t.Days>0?t.Days+"d "+t.Hours+"h":t.Hours>0?t.Hours+"h "+t.Minutes+"m":t.Minutes+"m "+t.Seconds.ToString("00")+"s";
   return (t.Days>0?t.Days+"天"+t.Hours+"小时":t.Hours>0?t.Hours+"小时"+t.Minutes+"分":t.Minutes+"分"+t.Seconds.ToString("00")+"秒")+"后重置";
  }
 }

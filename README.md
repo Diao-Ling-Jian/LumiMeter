@@ -4,17 +4,12 @@ The new Windows desktop package’s remaining quota pop-up window, LumiMeter, is
 
 ---
 
-## 1.3更新内容
+## 1.4Pre-1更新内容
 
-
-
-修复**退出后待命失效**。开启「登录待命」后，退出主程序时由 LumiStandby.exe 接手，GPT 下次启动或重启时自动打开 LumiMeter。请把两个 exe 保留在同一目录。
-
-修复**文件动态空白**。现在会同时显示桌面端事件和工作目录中的访问、修改、新增、移动和删除。明确的 OCR 事件显示「识别」。
-
-可在**数据 → 文件监控 → 选择工作目录**指定实际使用的文件夹。「目录」表示系统观察到的活动，可能来自其他程序。Windows 未更新时间时，读取可能漏报。
-
-
+- 精彩模式右侧在足迹和设置之间增加监控按钮。右上角图钉与「位置」首项共用独立置顶预览开关。
+- 额度提醒移至「数据」，子菜单中可勾选的设置排在操作前面。
+- 「编辑」将原有 104 个字段整合为正常、精彩、手动填写、连接详情、额度提醒、专注提醒六组。左下角可切换中英文，分别保存文字和样式。更新五条默认滚动短句。
+- 「星空」使用 HYG 亮星数据。精彩和监控模式按本机月份显示四季星区，冬季标出猎户座。
 
 ---
 
@@ -34,15 +29,15 @@ The new Windows desktop package’s remaining quota pop-up window, LumiMeter, is
 
 ### 超自由：四种模式、四种配色、自定义文字与声音
 
-- 配色：经典、青松、星光，以及隐藏配色极夜
+- 配色：经典、青松、星空，以及隐藏配色极夜
 
 - 开启提示音后，检测到任务完成会播放提示音。选择「提示音」→「音量」，可调节音量、试听和导入喜欢的音效。
 
 - 精彩模式下，按下左上角的露米会弹性下压并叫一声，松开后回弹；鸭叫音量跟随「提示音 → 音量」。
 
-- 正常和精彩模式均可点击右侧图标切换仪表盘、列表和足迹，简约模式可在系统托盘切换。
+- 正常和精彩模式均可点击右侧图标切换仪表盘、列表和足迹，精彩模式还可直接进入监控，简约模式可在系统托盘切换。
 
-- 设置里可自定义额度文案和滚动短句。
+- 「编辑」中可切换语言、自定义额度文案和滚动短句。
 
 <img width="1820" height="1270" alt="图片" src="https://github.com/user-attachments/assets/e3c2c118-b785-4d9a-bb99-69c5b27cc935" />
 
@@ -52,7 +47,7 @@ The new Windows desktop package’s remaining quota pop-up window, LumiMeter, is
 
 - 动效播放随时间改变，窗口拖动时不受影响。
 
-- 内含额度提醒和专注计时功能，更好控制分配。
+- 内含「数据 → 额度提醒」和专注计时功能，更好控制分配。
 
 <img width="660" height="162" alt="图片" src="https://github.com/user-attachments/assets/f5e7df33-9a39-4e5e-91ff-0903e28e1cc5" />
 
@@ -76,6 +71,8 @@ The new Windows desktop package’s remaining quota pop-up window, LumiMeter, is
 ```powershell
 .\build.ps1 -Screenshots
 ```
+
+星表数据节选自 David Nash 的 [HYG v4.1](https://github.com/astronexus/HYG-Database/tree/main/hyg)，筛选和转换后的星表按 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 共享。星图是北半球代表星区的固定投影，无需定位。
 
 ## 隐私与声明
 

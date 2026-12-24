@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -11,11 +11,20 @@ partial class Meter {
  int pressTab=-1,hoverTab=-1;
  Point pressPoint;
  bool ActivityPage{get{return cfg.Mode==1?cfg.NormalView==2:cfg.Mode==2&&cfg.Tab==2;}}
- RectangleF SideKey(int i){return cfg.Mode>=2?new RectangleF(396,46+i*54,38,38): new RectangleF(203,12+i*42,34,34);}
+ const int SettingsKey=3,TraceKey=4,MonitorKey=5,PinKey=6;
+ static readonly int[] normalKeys={0,1,2,SettingsKey};
+ static readonly int[] expandedKeys={PinKey,0,1,2,MonitorKey,SettingsKey};
+ int[] SideKeys{get{return cfg.Mode>=2?expandedKeys:normalKeys;}}
+ RectangleF SideKey(int i){
+  if(cfg.Mode==1)return new RectangleF(203,12+i*42,34,34);
+  if(i==PinKey)return new RectangleF(399,9,32,32);
+  int row=i==SettingsKey?4:i==MonitorKey?3:i;
+  return new RectangleF(396,46+row*49,38,38);
+ }
  internal int ViewAt(Point point){
   float x=point.X/scale,y=point.Y/scale;
-  if(cfg.Mode==3&&new RectangleF(17,107,352,134).Contains(x,y))return 4;
-  for(int i=0;i<4;i++){
+  if(cfg.Mode==3&&new RectangleF(17,107,352,134).Contains(x,y))return TraceKey;
+  foreach(int i in SideKeys){
    if(cfg.Mode!=0&&SideKey(i).Contains(x,y))return i;
   }
   return -1;
@@ -26,9 +35,11 @@ partial class Meter {
   hoverTab=index;InvalidateContent();
  }
  void ChooseView(int index){
-  if(index==4&&cfg.Mode==3){InspectTrace();return;}
-  if(index==3&&cfg.Mode!=0){
-   var r=SideKey(3);
+  if(index==PinKey&&cfg.Mode>=2){SwitchPreview();return;}
+  if(index==MonitorKey&&cfg.Mode>=2){cfg.Mode=3;Apply();return;}
+  if(index==TraceKey&&cfg.Mode==3){InspectTrace();return;}
+  if(index==SettingsKey&&cfg.Mode!=0){
+   var r=SideKey(SettingsKey);
    menu.Show(PointToScreen(new Point(Pixels((int)r.Right+5),Pixels((int)r.Y))));
    return;
   }
@@ -39,21 +50,29 @@ partial class Meter {
  void Navigation(Graphics g){
   if(cfg.Mode>=2)Line(g,384,20,384,CH-20,Color.FromArgb(140,rail));
   else Line(g,191,22,191,162,Color.FromArgb(125,rail));
-  for(int i=0;i<4;i++){
-   var r=SideKey(i);bool active=i==3?menu.Visible:cfg.Mode!=3&&(cfg.Mode==2?cfg.Tab:cfg.NormalView)==i;
+  foreach(int i in SideKeys){
+   var r=SideKey(i);bool active=i==PinKey?preview:i==MonitorKey?cfg.Mode==3:i==SettingsKey?menu.Visible:cfg.Mode!=3&&(cfg.Mode==2?cfg.Tab:cfg.NormalView)==i;
    Color fg=active?ink:hint;
    Box(g,r.X,r.Y,r.Width,r.Height,9,active?Color.FromArgb(30,ink):hoverTab==i?Color.FromArgb(16,ink):Color.Transparent);
    float x=r.X+r.Width/2,y=r.Y+r.Height/2;
    using(var pen=new Pen(fg,1.8f)){
     pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
-    if(i==0){
+    if(i==PinKey){
+     var state=g.Save();g.TranslateTransform(x,y);g.RotateTransform(preview?0:35);
+     var pin=new[]{new PointF(-4,-7),new PointF(4,-7),new PointF(3,-1),new PointF(6,2),new PointF(-6,2),new PointF(-3,-1)};
+     if(preview)using(var brush=new SolidBrush(fg))g.FillPolygon(brush,pin);
+     g.DrawPolygon(pen,pin);g.DrawLine(pen,0,2,0,8);g.Restore(state);
+    }else if(i==MonitorKey){
+     g.DrawLines(pen,new[]{new PointF(x-9,y),new PointF(x-5,y),new PointF(x-2,y-7),
+      new PointF(x+2,y+7),new PointF(x+5,y),new PointF(x+9,y)});
+    }else if(i==0){
      g.DrawArc(pen,x-8,y-7,16,16,143,254);
      g.DrawLine(pen,x,y+1,x+4.1f,y-3.2f);Dot(g,x,y+1,1.7f,fg);
     }else if(i==1){
      for(int j=-1;j<=1;j++){
       Dot(g,x-7,y+j*5,1.25f,fg);g.DrawLine(pen,x-2.5f,y+j*5,x+7,y+j*5);
      }
-    }else if(i==3){
+    }else if(i==SettingsKey){
      var teeth=new PointF[32];
      for(int j=0;j<teeth.Length;j++){
       double angle=(j-.5)*Math.PI/16;
@@ -92,14 +111,14 @@ partial class Meter {
  void CompactHistory(Graphics g){
   DrawField(g,"mini.title",16,10,161,26,ink,0);
   if(activity==null||!Fresh||Highlight=="mini.wait"){
-   string why=hand!=null?"手动模式，足迹已暂停":!cfg.Online?"请先开启官方查询":!Fresh?"等待官方额度连接":activityFailure!=""?activityFailure:"正在读取活动记录";
+   string why=hand!=null?T("手动模式，足迹已暂停"):!cfg.Online?T("请先开启官方查询"):!Fresh?T("等待官方额度连接"):activityFailure!=""?T(activityFailure):T("正在读取活动记录");
    DrawField(g,"mini.wait",12,70,167,42,hint,1,why);return;
   }
   var a=activity;
   var days=Enumerable.Range(0,7).Select(i=>DateTime.UtcNow.Date.AddDays(i-6)).ToArray();
   var measured=days.Where(k=>a.Days.ContainsKey(k)).Select(k=>a.Days[k]).ToArray();
   double max=measured.Length==0?1:Math.Max(1,measured.Max());
-  string summary=measured.Length==0?"暂无记录":Num(measured.Sum());
+  string summary=measured.Length==0?T("暂无记录"):Num(measured.Sum());
   DrawField(g,"mini.sum",16,35,164,32,accent,0,summary);
   DrawField(g,"mini.streak",16,67,162,20,hint,0,Num(a.Streak));
   for(int k=0;k<7;k++){

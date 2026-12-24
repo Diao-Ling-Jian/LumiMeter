@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.IO;
 using System.Drawing;
@@ -34,14 +34,14 @@ partial class Meter:Form {
  Point? down;Point origin;
  bool moving,deskDrop;
  static readonly string[] defaults={"5小时","每周"};
- static string Period(Reading r,int k){
+ string Period(Reading r,int k){
   var limit=r==null?null:r.Slot[k];
-  if(limit==null||limit.Minutes==0)return defaults[k];
+  if(limit==null||limit.Minutes==0)return T(defaults[k]);
   int n=limit.Minutes;
-  if(n==10080)return "每周";
-  if(n%1440==0)return n/1440+"天";
-  if(n%60==0)return n/60+"小时";
-  return n+"分钟";
+  if(n==10080)return T("每周");
+  if(n%1440==0)return n/1440+T("天");
+  if(n%60==0)return n/60+T("小时");
+  return n+T("分钟");
  }
  string Period(int k){return Period(Current,k);}
  // -1 means two visible rows. -2 is a known plan without any usable window.
@@ -61,11 +61,11 @@ partial class Meter:Form {
   online.At<=DateTime.UtcNow&&(DateTime.UtcNow-online.At).TotalSeconds<=cfg.Interval+18;}}
  string Source {
   get{
-   if(hand!=null)return "手动填写";
-   if(Fresh)return "官方查询";
-   if(Current!=null)return Current.Source==Origin.Local?"本地快照":"上次查询";
-   if(pipe.Waiting)return "正在查询";
-   return "暂无数据";
+   if(hand!=null)return T("手动填写");
+   if(Fresh)return T("官方查询");
+   if(Current!=null)return Current.Source==Origin.Local?T("本地快照"):T("上次查询");
+   if(pipe.Waiting)return T("正在查询");
+   return T("暂无数据");
   }
  }
  protected override bool ShowWithoutActivation {get{return true;}}
@@ -108,14 +108,14 @@ partial class Meter:Form {
   tray.Icon=MakeIcon();tray.Visible=true;
   if(cfg.UseImportedSound){
    try{completion.SetSound(Tone.Read(Tone.PathName));}
-   catch(Exception){cfg.UseImportedSound=false;Save();Notice("提示音","无法加载已导入的声音，已恢复默认。");}
+   catch(Exception){cfg.UseImportedSound=false;Save();Notice(T("提示音"),T("无法加载已导入的声音，已恢复默认。"));}
   }
-  if(!first&&!silent&&StartupLink.Enabled&&!StartupLink.Set(true,StartupLink.PathName))Notice("登录待命","请关闭后重新勾选登录待命以更新快捷方式。");
+  if(!first&&!silent&&StartupLink.Enabled&&!StartupLink.Set(true,StartupLink.PathName))Notice(T("登录待命"),T("请关闭后重新勾选登录待命以更新快捷方式。"));
   if(first&&!silent){
    bool ok=StartupLink.Set(true,StartupLink.PathName);
    cfg.Save();
-   Notice(BuildInfo.Title+" 已就绪",ok?"已启用登录待命。退出后由 LumiStandby 等待 GPT 重启，可在托盘取消。":"未能启用登录待命，可在托盘菜单中重试。");
-  }else if(!silent)Notice(BuildInfo.Title+" 已运行","打开 ChatGPT 自动显示。右键托盘图标可设置位置。");
+   Notice(BuildInfo.Title+T(" 已就绪"),ok?T("已启用登录待命。退出后由 LumiStandby 等待 GPT 重启，可在托盘取消。"):T("未能启用登录待命，可在托盘菜单中重试。"));
+  }else if(!silent)Notice(BuildInfo.Title+T(" 已运行"),T("打开 ChatGPT 自动显示。右键托盘图标可设置位置。"));
   cli=DesktopCli.Bundled();
   taskTimer.Tick+=(s,e)=>{if(!finished)PollTasks();};
   taskTimer.Start();PollTasks();tick.Start();Step();
@@ -131,12 +131,12 @@ partial class Meter:Form {
   try{tray.ShowBalloonTip(5000,title,body,ToolTipIcon.Info);}catch{}
  }
  void Save(){
-  if(!Sample&&!cfg.Save()&&!loggedError){loggedError=true;Notice("未能保存设置","检查本地应用数据目录的写入权限。");}
+  if(!Sample&&!cfg.Save()&&!loggedError){loggedError=true;Notice(T("未能保存设置"),T("检查本地应用数据目录的写入权限。"));}
  }
  void Apply(){
   Save();LayoutCard();lastSeen=IntPtr.Zero;InvalidateContent();
  }
- void SwitchPreview(){preview=!preview;lastSeen=IntPtr.Zero;wasActive=false;Step();}
+ void SwitchPreview(){preview=!preview;lastSeen=IntPtr.Zero;wasActive=false;InvalidateContent();if(!Sample)Step();}
  void Press(object sender,MouseEventArgs e){
   if(e.Button!=MouseButtons.Left||modal)return;
   if(OverBuddy(e.Location)){PressBuddy();return;}
@@ -225,7 +225,7 @@ partial class Meter:Form {
   var h=Native.GetForegroundWindow();
   if(bindTime!=DateTime.MinValue&&DateTime.UtcNow>=bindTime){
    bindTime=DateTime.MinValue;
-   if(h!=IntPtr.Zero&&Native.Pid(h)!=Native.Pid(Handle)){bound=h;boundPid=Native.Pid(h);lastSeen=IntPtr.Zero;Notice("已绑定","切换到该窗口时显示LumiMeter。");}
+   if(h!=IntPtr.Zero&&Native.Pid(h)!=Native.Pid(Handle)){bound=h;boundPid=Native.Pid(h);lastSeen=IntPtr.Zero;Notice(T("已绑定"),T("切换到该窗口时显示LumiMeter。"));}
   }
   if(bound!=IntPtr.Zero&&(!Native.IsWindow(bound)||Native.Pid(bound)!=boundPid)){bound=IntPtr.Zero;lastSeen=IntPtr.Zero;}
   var anchor=preview?cfg.Free:cfg.Follow;
@@ -314,7 +314,7 @@ static class Program {
   bool silent=args.Contains("--standby")||args.Contains("--watch");
   bool firstOwner;
   using(var single=new System.Threading.Mutex(true,ExitWatch.MainMutex,out firstOwner)){
-   if(!firstOwner){if(!silent)MessageBox.Show(BuildInfo.Title+" 已在托盘中运行。请右键托盘仪表盘图标打开菜单。","LumiMeter");return;}
+   if(!firstOwner){if(!silent){bool unused;string msg=" 已在托盘中运行。请右键托盘仪表盘图标打开菜单。";MessageBox.Show(BuildInfo.Title+(Settings.Read(out unused).English?EnglishUI.Translate(msg):msg),"LumiMeter");}return;}
    bool first;var conf=Settings.Read(out first);
    using(var meter=new Meter(conf)){try{meter.Start(first,silent);Application.Run();}finally{meter.Stop();}}
   }

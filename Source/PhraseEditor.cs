@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
@@ -24,7 +24,7 @@ sealed partial class Designer {
   reset.Top=U(active?258:342);
   pattern.Visible=tokens.Visible=!active;
   cards.Visible=add.Visible=active;
-  help.Text=active?"每框一句，按 Enter 添加下一句。每 5 秒轮换，空白短句会跳过。":"留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。";
+  help.Text=T(active?"每框一句，按 Enter 添加下一句。每 5 秒轮换，空白短句会跳过。":"留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。");
   if(!active)return;
   cards.SuspendLayout();
   foreach(var c in cards.Controls.Cast<Control>().ToArray())c.Dispose();
@@ -41,10 +41,10 @@ sealed partial class Designer {
    var row=sentences[i].Parent;
    row.Bounds=new Rectangle(i%2*(width+U(10)),U(48*(i/2)),width,U(41));
    row.Controls[0].Text=(i+1).ToString("00");
-   sentences[i].AccessibleName="短句 "+(i+1);
+   sentences[i].AccessibleName=T("短句 ")+(i+1);
    sentences[i].Bounds=new Rectangle(U(35),(row.Height-sentences[i].PreferredHeight)/2,width-U(73),sentences[i].PreferredHeight);
    row.Controls[2].Bounds=new Rectangle(width-U(33),U(5),U(28),U(30));
-   row.Controls[2].AccessibleName="删除短句 "+(i+1);
+   row.Controls[2].AccessibleName=T("删除短句 ")+(i+1);
   }
   add.Enabled=sentences.Count<256;
  }

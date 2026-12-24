@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 
@@ -17,7 +17,7 @@ partial class Meter {
   ReleaseLayer();Colors();InvalidateContent();
  }
  bool Pale {get{return activeTheme==1||activeTheme==2;}}
- Color Glass {get{return Color.FromArgb(Pale?211:201,block);}}
+ Color Glass {get{return Color.FromArgb(Pale?211:Starlight?164:201,block);}}
  static void Halo(Graphics g,float x,float y,float radius,Color center){
   using(var path=new GraphicsPath()){
    path.AddEllipse(x-radius,y-radius,2*radius,2*radius);
@@ -47,7 +47,7 @@ partial class Meter {
   cacheLights=cache;
   double sec=previewTime??clock.Elapsed.TotalSeconds;
   double minute=sampleHour.HasValue?sampleHour.Value*60+sampleMinute:DateTime.Now.TimeOfDay.TotalMinutes;
-  if(IsDay(minute))Sun(g,sec,SunPosition(minute));
+  if(!Starlight&&IsDay(minute))Sun(g,sec,SunPosition(minute));
   else {Shower(g,sec);if(activeTheme==0)Moon(g,239,26,9);}
 
  }
@@ -58,7 +58,7 @@ partial class Meter {
   return new PointF(CW*.5f+(float)p*(CW*.5f-6),4+32*(float)Math.Pow(p,4));
  }
  void Shafts(Graphics g,double t,PointF sun){
-  var gold=activeTheme==3?Hex(0xb99aff):Pale?Hex(0xffaf2c):Hex(0xffcc71);
+  var gold=Pale?Hex(0xffaf2c):Hex(0xffcc71);
   using(var wash=new LinearGradientBrush(new Rectangle(0,0,CW,CH),Color.FromArgb(Pale?32:25,gold),Color.FromArgb(0,gold),90f))g.FillRectangle(wash,0,0,CW,CH);
 
   // Morning light points right, midday light falls vertically, evening light points left.
@@ -95,7 +95,7 @@ partial class Meter {
    g.DrawImage(sunField,new Rectangle(0,0,CW,CH));
    g.Restore(state);
   }else Shafts(g,t,sun);
-  Glow(g,2,x,y,116,Color.FromArgb(Pale?137:107,activeTheme==3?Hex(0xb99aff):Pale?Hex(0xffaf2c):Hex(0xffcc71)));
+  Glow(g,2,x,y,116,Color.FromArgb(Pale?137:107,Pale?Hex(0xffaf2c):Hex(0xffcc71)));
   Halo(g,x,y,33,Color.FromArgb(200,255,244,171));
   Dot(g,x,y,8,Hex(0xfff8db));
   for(int i=0;i<39;i++){
@@ -106,24 +106,26 @@ partial class Meter {
    Dot(g,u,v*CH,.65f+1.12f*b,Color.FromArgb((int)(b*199),Pale?Hex(0xf49710):Hex(0xffefb1)));
   }
  }
+ static readonly int[] meteorX={373,495,277,425,340,475},meteorY={-48,36,94,175,-21,102};
  void Shower(Graphics g,double t){
   var glow=activeTheme==2?Hex(0x27ba88):activeTheme==3?Hex(0x9362ff):activeTheme==0?Hex(0x462b9a):Pale?Hex(0x7164e7):Hex(0x5e57d8);
   var spark=activeTheme==2?Hex(0x138c67):Pale?Hex(0x6650cc):Hex(0xd3ecff);
   Glow(g,0,305+18*(float)Math.Sin(t*.55),15,242,Color.FromArgb(Pale?61:81,glow));
   Glow(g,1,30,303+17*(float)Math.Cos(t*.68),160,Color.FromArgb(Pale?35:55,activeTheme==0?Hex(0x2141a4):Hex(0x438cdd)));
-  for(int i=0;i<66;i++){
+  if(Starlight)Stars(g,t);
+  else for(int i=0;i<66;i++){
    float x=(float)(CW*((i*.618033989+.07)%1)),y=(float)(CH*((i*.339246+i*i*.00137+.101)%1));
    float f=(float)(.5+.5*Math.Sin(t*(.8+.17*(i%6))+i*4.7));
    var c=Color.FromArgb((int)(41+f*124),spark);
    Dot(g,x,y,.48f+.66f*f,c);
    if(i%9==0){Line(g,x-2*f,y,x+2*f,y,c,.7f);Line(g,x,y-3*f,x,y+3*f,c,.7f);}
   }
-  for(int i=0;i<6;i++){
+  for(int i=0;i<meteorX.Length;i++){
    double cycle=(t+i*1.32+.81)/7.92;
    double p=(cycle-Math.Floor(cycle))*7.92/1.86;
    if(p>=1)continue;
-   float x=(float)(new[]{373,495,277,425,340,475}[i]-390*p);
-   float y=(float)(new[]{-48,36,94,175,-21,102}[i]+p*189);
+   float x=(float)(meteorX[i]-390*p);
+   float y=(float)(meteorY[i]+p*189);
    float life=(float)Math.Sin(Math.PI*p);
    float len=88+20*life;
    PointF head=new PointF(x,y),tail=new PointF(x+len,y-len*.485f);

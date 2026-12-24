@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Drawing;
 using System.Collections.Generic;
 using System.Windows.Forms;
@@ -38,12 +38,12 @@ partial class Meter {
   if(trace.Count==0)return;
   modal=true;
   try{
-   using(var dialog=new Form{Text="任务与文件 · 本地记录",StartPosition=FormStartPosition.CenterScreen,TopMost=true,
+   using(var dialog=new Form{Text=T("任务与文件 · 本地记录"),StartPosition=FormStartPosition.CenterScreen,TopMost=true,
      ShowInTaskbar=false,BackColor=block,Padding=new Padding(Pixels(16)),ClientSize=new Size(Pixels(480),Pixels(340))})
    using(var box=new TextBox{Multiline=true,ReadOnly=true,BorderStyle=BorderStyle.None,BackColor=block,ForeColor=ink,
-     ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Font=Font,AccessibleName="最近任务与文件"}){
+     ScrollBars=ScrollBars.Vertical,Dock=DockStyle.Fill,Font=Font,AccessibleName=T("最近任务与文件")}){
     var text=new System.Text.StringBuilder();
-    foreach(var entry in trace)text.AppendLine(entry.Utc.ToLocalTime().ToString("HH:mm:ss")+"   "+entry.Text).AppendLine();
+    foreach(var entry in trace)text.AppendLine(entry.Utc.ToLocalTime().ToString("HH:mm:ss")+"   "+TraceLabel(entry.Text)).AppendLine();
     box.Text=text.ToString();dialog.Controls.Add(box);Desktop.TitleBar(dialog,!Pale);
     dialog.Shown+=(s,e)=>{box.SelectionStart=box.TextLength;box.ScrollToCaret();};
     dialog.KeyPreview=true;dialog.KeyDown+=(s,e)=>{if(e.KeyCode==Keys.Escape)dialog.Close();};
@@ -99,7 +99,7 @@ partial class Meter {
    double value=P(k);
    if(bars)Bar(g,x,83,w,7,value,!Fresh);
    else{
-    Caption(g,value<0?"暂无读数":Period(k)+"额度",x,59,w-61,ink,12,true);
+    Caption(g,value<0?T("暂无读数"):Period(k)+T("额度"),x,59,w-61,ink,12,true);
     Caption(g,Pct(value),x+w-60,59,60,ink,14,true,2);
    }
   }
@@ -109,15 +109,15 @@ partial class Meter {
   Desktop.Card(g,17,54,352,46,CardRadius,Glass,Color.FromArgb(30,ink));
   MonitorQuota(g,false);
   Desktop.Card(g,17,107,352,134,CardRadius,Glass,Color.FromArgb(30,ink));
-  Caption(g,"任务与文件  ›",30,113,128,ink,13,true);
-  string source=Sample?"示例":!cfg.Local?"窗口检测":(feed!=null&&feed.Connected)||(desktopFeed!=null&&desktopFeed.Connected)?"本地监听":"本地记录未连接";
-  if(!Sample&&cfg.Local&&cfg.WatchFiles)source=workspace==null?"请选择监控目录":!workspace.Ready?"正在索引目录":workspace.Limited?"目录 · 部分监听":"目录监听中";
-  string status=traceOffset>0?"回看 · "+traceOffset:completion.HasWork?"处理中":source;
+  Caption(g,T("任务与文件  ›"),30,113,128,ink,13,true);
+  string source=Sample?T("示例"):!cfg.Local?T("窗口检测"):(feed!=null&&feed.Connected)||(desktopFeed!=null&&desktopFeed.Connected)?T("本地监听"):T("本地记录未连接");
+  if(!Sample&&cfg.Local&&cfg.WatchFiles)source=workspace==null?T("请选择监控目录"):!workspace.Ready?T("正在索引目录"):workspace.Limited?T("目录 · 部分监听"):T("目录监听中");
+  string status=traceOffset>0?T("回看 · ")+traceOffset:completion.HasWork?T("处理中"):source;
   Caption(g,status,208,113,147,accent,11,false,2);
   Line(g,30,137,355,137,Color.FromArgb(95,rail));
   if(trace.Count==0){
-   Caption(g,"等待任务或文件操作",40,162,306,hint,13,true,1);
-   Caption(g,cfg.Local?"在「数据 → 文件监控」选择工作目录":"在「数据」中启用本地记录以显示更多动态",26,186,334,hint,11,false,1);
+   Caption(g,T("等待任务或文件操作"),40,162,306,hint,13,true,1);
+   Caption(g,cfg.Local?T("在「数据 → 文件监控」选择工作目录"):T("在「数据」中启用本地记录以显示更多动态"),26,186,334,hint,11,false,1);
    return;
   }
   int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);
@@ -126,7 +126,7 @@ partial class Meter {
    Color marker=entry.Kind=="folder"?warn:entry.Kind=="file"?secondary:entry.Kind=="cancel"?warn:entry.Kind=="done"?Hex(0x29b78b):accent;
    Caption(g,entry.Utc.ToLocalTime().ToString("HH:mm:ss"),30,y,55,hint,10);
    Dot(g,92,y+10,2.7f,marker);
-   string text=entry.Text;
+   string text=TraceLabel(entry.Text);
    if(text.Length>34)text=text.Substring(0,33)+"…";
    Caption(g,text,103,y,249,ink,12,entry.Kind=="done");
   }

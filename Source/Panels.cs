@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Linq;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -58,7 +58,7 @@ partial class Meter {
   if(!s.Valid||Highlight==id+"expired"){DrawField(g,id+"expired",x,y,w,h,c,align);return;}
   string date=s.Reset.Value.ToLocalTime().ToString("MM/dd HH:mm");
   string countdown=ResetText(k,true).Replace("后重置","");
-  if(Sample&&s.Minutes==0){countdown=k==1?"5天12小时":"2小时41分";date=k==1?"12/25 14:00":"12/20 04:41";}
+  if(Sample&&s.Minutes==0){countdown=k==1?T("5天12小时"):T("2小时41分");date=k==1?"12/25 14:00":"12/20 04:41";}
   DrawField(g,id+"reset",x,y,w,h,c,align,absolute?date:countdown,Period(k),absolute?countdown:date);
  }
  void Normal(Graphics g){
@@ -134,7 +134,7 @@ partial class Meter {
  void History(Graphics g){
   Desktop.Card(g,17,57,352,181,CardRadius,Glass,Color.FromArgb(30,ink));
   if(activity==null||!Fresh||Highlight=="waiting"||Highlight=="tip"){
-   string why=hand!=null?"手动模式下无法读取足迹":!cfg.Online?"请先开启官方查询":!Fresh?"等待官方额度连接":activityFailure!=""?activityFailure:"正在读取活动记录";
+   string why=hand!=null?T("手动模式下无法读取足迹"):!cfg.Online?T("请先开启官方查询"):!Fresh?T("等待官方额度连接"):activityFailure!=""?T(activityFailure):T("正在读取活动记录");
    DrawField(g,"waiting",28,107,330,41,ink,1,why);DrawField(g,"tip",28,150,330,37,hint,1);return;
   }
   var a=activity;
@@ -159,8 +159,8 @@ partial class Meter {
 
   if(cfg.Tab==2&&activity!=null&&Fresh)
    DrawField(g,"syncday",36,246,160,36,hint,0,Sample?"10:18":activity.At.ToLocalTime().ToString("HH:mm"));
-  else DrawField(g,"source",36,246,160,36,hint,0,Sample?"示例数据":Source,Sample?"10:18:36":time);
-  if(!ShowLines)DrawField(g,"sync",198,246,168,36,warn,2,hand!=null?"已暂停自动查询":!cfg.Online?"在线已关":failure!=""?failure:pipe.Waiting?"连接中…":"等待更新");
+  else DrawField(g,"source",36,246,160,36,hint,0,Sample?T("示例数据"):Source,Sample?"10:18:36":time);
+  if(!ShowLines)DrawField(g,"sync",198,246,168,36,warn,2,hand!=null?T("已暂停自动查询"):!cfg.Online?T("在线已关"):failure!=""?T(failure):pipe.Waiting?T("连接中…"):T("等待更新"));
  }
  // Compose labels and panels once per clock second or on a data, layout or input change.
  // The background and any moving gauge/bar are rendered directly every frame.

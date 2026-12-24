@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -13,7 +13,7 @@ partial class Meter {
   try{
    using(var editor=new Designer(cfg)){
     if(editor.ShowDialog()!=DialogResult.OK)return;
-    cfg.Texts=editor.Work.Texts;Apply();
+    cfg.Texts=editor.Work.Texts;cfg.EnglishTexts=editor.Work.EnglishTexts;cfg.English=editor.Work.English;Apply();
    }
   }finally{modal=false;}
  }
@@ -62,20 +62,31 @@ sealed partial class Designer:Form {
   c.Bounds=new Rectangle(U(x),U(y),U(w),U(h));Controls.Add(c);return c;
  }
  Label Caption(string s,int x,int y,int w,int h,float n,bool b=false){
-  return Put(new Label{Text=s,Font=F(n,b),ForeColor=b?navy:grey,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true},x,y,w,h);
+  return Put(new Label{Tag=s,Text=T(s),Font=F(n,b),ForeColor=b?navy:grey,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true},x,y,w,h);
  }
  Button ActionButton(string s,int x,int y,int w,Action click,bool primary=false){
-  var b=Put(new Button{Text=s,Font=F(13,primary),FlatStyle=FlatStyle.Flat,BackColor=primary?blue:selectedFill,ForeColor=primary?paper:navy,Cursor=Cursors.Hand},x,y,w,34);
+  var b=Put(new Button{Tag=s,Text=T(s),Font=F(13,primary),FlatStyle=FlatStyle.Flat,BackColor=primary?blue:selectedFill,ForeColor=primary?paper:navy,Cursor=Cursors.Hand},x,y,w,34);
   b.FlatAppearance.BorderSize=0;Desktop.Curve(b,U(16));b.Click+=(o,e)=>click();return b;
  }
  void Flag(CheckBox box,string name,int left,int w){
-  box.Text=name;box.Appearance=Appearance.Button;box.TextAlign=ContentAlignment.MiddleCenter;box.FlatStyle=FlatStyle.Flat;box.FlatAppearance.BorderSize=0;box.BackColor=sidebar;box.ForeColor=navy;
+  box.Tag=name;box.Text=T(name);box.Appearance=Appearance.Button;box.TextAlign=ContentAlignment.MiddleCenter;box.FlatStyle=FlatStyle.Flat;box.FlatAppearance.BorderSize=0;box.BackColor=sidebar;box.ForeColor=navy;
   box.FlatAppearance.CheckedBackColor=selectedFill;box.Cursor=Cursors.Hand;
   Put(box,left,474,w,31);Desktop.Curve(box,U(10));
   box.CheckedChanged+=(o,e)=>{box.ForeColor=box.Checked?blue:navy;Change();};
  }
+ static readonly string[] categories=Words.All.Select(f=>f.Category).Distinct().ToArray();
+ string T(string s){return Work.English?EnglishUI.Translate(s):s;}
+ void Language(){
+  string id=current.Id;
+  Work.English=!Work.English;
+  Text=BuildInfo.Title+"  ·  "+T("编辑");
+  foreach(Control c in Controls)if(c.Tag is string)c.Text=T((string)c.Tag);
+  group.Items.Clear();
+  foreach(var key in categories)group.Items.Add(T(key));
+  SelectField(id);
+ }
  internal Designer(Settings source){
-  Work=new Settings{Mode=1,NormalPeriod=1,Theme=source.Theme,AnimationFps=source.AnimationFps,Interval=source.Interval,Texts=source.Texts.ToDictionary(p=>p.Key,p=>p.Value.Copy())};
+  Work=new Settings{Mode=1,NormalPeriod=1,Theme=source.Theme,AnimationFps=source.AnimationFps,Interval=source.Interval,English=source.English,EnglishTexts=source.EnglishTexts.ToDictionary(p=>p.Key,p=>p.Value.Copy()),Texts=source.Texts.ToDictionary(p=>p.Key,p=>p.Value.Copy())};
   Example=Meter.Example(Work);
   bool dark=Example.IsDark;
   Desktop.TitleBar(this,dark);
@@ -89,16 +100,16 @@ sealed partial class Designer:Form {
   var work=Screen.FromPoint(System.Windows.Forms.Cursor.Position).WorkingArea;
   float dpi;using(var g=Graphics.FromHwnd(IntPtr.Zero))dpi=g.DpiX/96f;
   zoom=Math.Max(.65f,Math.Min(Math.Max(1,dpi),Math.Min((work.Width-40)/908f,(work.Height-68)/610f)));
-  AutoScaleMode=AutoScaleMode.None;Text=BuildInfo.Title+"  ·  编辑界面";TopMost=true;ShowInTaskbar=true;
+  AutoScaleMode=AutoScaleMode.None;Text=BuildInfo.Title+"  ·  "+T("编辑");TopMost=true;ShowInTaskbar=true;
   FormBorderStyle=FormBorderStyle.FixedDialog;MinimizeBox=false;MaximizeBox=false;
   StartPosition=FormStartPosition.Manual;
   Font=F(13);BackColor=paper;ForeColor=navy;
   ClientSize=new Size(U(908),U(610));Location=new Point(work.X+(work.Width-Width)/2,work.Y+(work.Height-Height)/2);
-  Caption("编辑界面",22,13,211,36,20,true);
+  Caption("编辑",22,13,211,36,20,true);
   Caption("预览   ·   示例数据",264,16,260,29,14,true);
   var note=Caption("点选预览中的文字即可编辑",582,16,302,29,12);note.TextAlign=ContentAlignment.MiddleRight;
   group.DropDownStyle=ComboBoxStyle.DropDownList;Put(group,22,61,211,30);
-  foreach(var label in Words.All.Select(x=>x.Group).Distinct())group.Items.Add(label);
+  foreach(var label in categories)group.Items.Add(T(label));
   group.SelectedIndexChanged+=(o,e)=>Populate();
   fields.BorderStyle=BorderStyle.None;fields.DrawMode=DrawMode.OwnerDrawFixed;fields.ItemHeight=U(34);fields.IntegralHeight=false;
   fields.DrawItem+=DrawList;
@@ -109,7 +120,7 @@ sealed partial class Designer:Form {
   preview.MouseClick+=(o,e)=>{if(e.Button!=MouseButtons.Left)return;string key=FindField(e.Location);if(key!=null)SelectField(key);};
   preview.MouseMove+=(o,e)=>preview.Cursor=FindField(e.Location)==null?Cursors.Default:Cursors.Hand;
   heading.Font=F(14,true);heading.TextAlign=ContentAlignment.MiddleLeft;Put(heading,264,346,436,29);
-  reset=ActionButton("还原此项",788,342,96,()=>{Work.Texts.Remove(current.Id);Display(current);fields.Invalidate();});
+  reset=ActionButton("还原此项",788,342,96,()=>{Work.ActiveTexts.Remove(current.Id);Display(current);fields.Invalidate();});
   reset.Height=U(29);
   Put(pattern,264,379,620,30);pattern.Font=F(14);pattern.MaxLength=480;pattern.TextChanged+=(o,e)=>Change();
   Put(tokens,264,409,620,30);
@@ -124,11 +135,12 @@ sealed partial class Designer:Form {
   family.SelectedIndexChanged+=(o,e)=>Change();
   size.Minimum=6;size.Maximum=96;size.DecimalPlaces=1;size.Increment=.5m;size.TextAlign=HorizontalAlignment.Center;
   Put(size,546,475,103,29);size.ValueChanged+=(o,e)=>Change();
-  Flag(bold,"加粗",666,65);Flag(strike,"删除线",735,72);Flag(under,"下划线",811,73);
+  Flag(bold,"加粗",666,56);Flag(strike,"删除线",726,68);Flag(under,"下划线",798,86);
   help=Caption("留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。",264,511,620,24,12);
+  ActionButton("语言",129,555,104,Language);
   ActionButton("全部还原",22,555,99,()=>{
-   if(MessageBox.Show(this,"还原所有浮窗文字及样式？取消保存仍能撤销。","还原默认值",MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
-   Work.Texts.Clear();Display(current);fields.Invalidate();
+   if(MessageBox.Show(this,T("还原所有浮窗文字及样式？取消保存仍能撤销。"),T("还原默认值"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
+   Work.ActiveTexts.Clear();Display(current);fields.Invalidate();
   });
   ActionButton("样式应用到本组",264,555,145,()=>CopyStyle(false));
   ActionButton("样式应用到全部",418,555,145,()=>CopyStyle(true));
@@ -156,38 +168,39 @@ sealed partial class Designer:Form {
   using(var b=new SolidBrush(sidebar))e.Graphics.FillRectangle(b,e.Bounds);
   if(selected)Desktop.Card(e.Graphics,e.Bounds.X+1,e.Bounds.Y+1,e.Bounds.Width-2,e.Bounds.Height-2,U(10),selectedFill,selectedFill);
   var r=e.Bounds;r.Inflate(-U(10),0);
-  TextRenderer.DrawText(e.Graphics,f.Title,fields.Font,r,selected?blue:navy,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-  if(Work.Texts.ContainsKey(f.Id))using(var brush=new SolidBrush(brand))e.Graphics.FillEllipse(brush,r.Right-U(7),r.Top+r.Height/2-U(3),U(6),U(6));
+  TextRenderer.DrawText(e.Graphics,f.Label(Work.English),fields.Font,r,selected?blue:navy,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
+  if(Work.ActiveTexts.ContainsKey(f.Id))using(var brush=new SolidBrush(brand))e.Graphics.FillEllipse(brush,r.Right-U(7),r.Top+r.Height/2-U(3),U(6),U(6));
  }
  void Populate(){
+  if(group.SelectedIndex<0)return;
   fields.BeginUpdate();fields.Items.Clear();
-  foreach(var field in Words.All.Where(f=>f.Group==(string)group.SelectedItem))fields.Items.Add(field);
+  foreach(var field in Words.All.Where(f=>f.Category==categories[group.SelectedIndex]))fields.Items.Add(field);
   fields.EndUpdate();if(fields.Items.Count>0)fields.SelectedIndex=0;
  }
  internal void SelectField(string id){
-  var f=Words.Index[id];group.SelectedItem=f.Group;fields.SelectedItem=f;
+  var f=Words.Index[id];group.SelectedItem=T(f.Category);fields.SelectedItem=f;
  }
  internal void CopyStyle(bool all){
   var t=Work.Get(current.Id);
-  foreach(var f in Words.All.Where(x=>all||x.Group==current.Group)){
-   var a=t.Copy();a.Pattern=Work.Get(f.Id).Pattern;Work.Texts[f.Id]=a;
+  foreach(var f in Words.All.Where(x=>all||x.Category==current.Category)){
+   var a=t.Copy();a.Pattern=Work.Get(f.Id).Pattern;Work.ActiveTexts[f.Id]=a;
   }
   fields.Invalidate();preview.Invalidate();
  }
  void Display(Field f){
   loading=true;current=f;var s=Work.Get(f.Id);
-  heading.Text="文字  /  "+f.Title;
+  heading.Text=T("文字  /  ")+f.Label(Work.English);
   pattern.Text=s.Pattern;
   PhraseLayout(f.Id=="phrases");
   if(!family.Items.Contains(s.Family))family.Items.Add(s.Family);
   family.SelectedItem=s.Family;size.Value=(decimal)s.Size;
   bold.Checked=s.Bold;under.Checked=s.Under;strike.Checked=s.Strike;
   foreach(Control old in tokens.Controls.Cast<Control>().ToArray())old.Dispose();
-  var caption=new Label{Text=f.Keys.Length>0?"插入变量":"可直接输入自定义文字",AutoSize=true,ForeColor=grey,Location=new Point(0,U(5))};
+  var caption=new Label{Text=f.Keys.Length>0?T("插入变量"):T("可直接输入自定义文字"),AutoSize=true,ForeColor=grey,Location=new Point(0,U(5))};
   tokens.Controls.Add(caption);int x=U(77);
   foreach(string key in f.Keys){
-   string insert=key;
-   var b=new Button{Text=key,FlatStyle=FlatStyle.Flat,BackColor=sidebar,ForeColor=blue,Cursor=Cursors.Hand,
+   string insert=T(key);
+   var b=new Button{Text=insert,FlatStyle=FlatStyle.Flat,BackColor=sidebar,ForeColor=blue,Cursor=Cursors.Hand,
     Bounds=new Rectangle(x,0,U(99),U(27))};b.FlatAppearance.BorderSize=0;Desktop.Curve(b,U(10));
    b.Click+=(o,e)=>{pattern.SelectedText=insert;pattern.Focus();};tokens.Controls.Add(b);x+=U(104);
   }
@@ -206,7 +219,7 @@ sealed partial class Designer:Form {
  void SyncPulse(){if(!closed)pulse.Enabled=Visible&&extraPage==""&&(Work.Mode==2||Work.Theme==3&&Work.NormalView!=2);}
  void Change(){
   if(loading||current==null||family.SelectedItem==null)return;
-  Work.Texts[current.Id]=new Letter{Family=(string)family.SelectedItem,Pattern=pattern.Text,Size=(float)size.Value,
+  Work.ActiveTexts[current.Id]=new Letter{Family=(string)family.SelectedItem,Pattern=pattern.Text,Size=(float)size.Value,
    Bold=bold.Checked,Under=under.Checked,Strike=strike.Checked};
   fields.Invalidate();preview.Invalidate();
  }

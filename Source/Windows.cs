@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.IO;
 using System.Drawing;
 using System.Diagnostics;
@@ -22,8 +22,8 @@ using System.Globalization;
 namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
- // Default release increment is 0.1 unless another version is requested.
- internal const string Version="1.3",NumericVersion="1.3.0.4";
+ // See AGENTS.md for prerelease numbering.
+ internal const string Version="1.4Pre-1",NumericVersion="1.4.0.1";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {
