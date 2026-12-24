@@ -77,10 +77,11 @@ partial class Meter:Form {
    Error,s=>{activityFailure=s;nextUsage=DateTime.UtcNow.AddMinutes(3);InvalidateContent();});
   flow=new FramePump(this,cfg.AnimationFps);
   flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal)Refresh();};
-  VisibleChanged+=(s,e)=>UpdateFlow();
+  VisibleChanged+=(s,e)=>{ClearStar();UpdateFlow();};
+  LocationChanged+=(s,e)=>ClearStar();
   completion.HostsChanged=HostsChanged;
   completion.WindowEvent=AddTrace;
-  MouseWheel+=(s,e)=>{if(cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));};
+  MouseWheel+=(s,e)=>{if(!cfg.BackgroundOnly&&cfg.Mode==3)ScrollTrace(Math.Sign(e.Delta));};
   tick.Interval=260;tick.Tick+=(s,e)=>Step();
   Desktop.Curve(menu,DesktopMenu.Radius(Font));
   Desktop.Curve(quick,DesktopMenu.Radius(Font));
@@ -88,7 +89,7 @@ partial class Meter:Form {
   tray.ContextMenuStrip=menu;
   menu.Opening+=(s,e)=>{
    if(finished||modal){e.Cancel=true;return;}
-   BuildMenu();
+   ClearStar();BuildMenu();
    // A freshly created ContextMenuStrip defaults to cancelled if it was empty.
    e.Cancel=menu.Items.Count==0;
   };
@@ -97,7 +98,7 @@ partial class Meter:Form {
   menu.Closed+=(s,e)=>{lastSeen=IntPtr.Zero;SetHover(-1);InvalidateContent();};
   MouseDown+=Press;MouseMove+=Drag;MouseUp+=Release;
   MouseCaptureChanged+=(s,e)=>{if(!Capture)ReleaseBuddy();if(!Capture&&down.HasValue){down=null;moving=false;}};
-  MouseLeave+=(s,e)=>{SetHover(-1);Cursor=Cursors.Default;};
+  MouseLeave+=(s,e)=>{ClearStar();SetHover(-1);Cursor=Cursors.Default;};
   LayoutCard();
  }
  void Post(Action a){
@@ -138,6 +139,7 @@ partial class Meter:Form {
  }
  void SwitchPreview(){preview=!preview;lastSeen=IntPtr.Zero;wasActive=false;InvalidateContent();if(!Sample)Step();}
  void Press(object sender,MouseEventArgs e){
+  ClearStar();
   if(e.Button!=MouseButtons.Left||modal)return;
   if(OverBuddy(e.Location)){PressBuddy();return;}
   pressTab=ViewAt(e.Location);pressPoint=e.Location;
@@ -146,7 +148,11 @@ partial class Meter:Form {
  Rectangle Work(Screen screen){return Native.Inset(screen.WorkingArea,Pixels(6));}
  void Drag(object sender,MouseEventArgs e){
   if(buddyDown)return;
-  if(!down.HasValue){SetHover(ViewAt(e.Location));if(OverBuddy(e.Location))Cursor=Cursors.Default;return;}
+  if(!down.HasValue){
+   SetHover(ViewAt(e.Location));
+   TrackStar(e.Location,previewTime??clock.Elapsed.TotalSeconds);
+   return;
+  }
   if(Math.Abs(e.X-pressPoint.X)+Math.Abs(e.Y-pressPoint.Y)>=Pixels(5))pressTab=-1;
   if(cfg.Lock)return;
   var pt=System.Windows.Forms.Cursor.Position;var dx=pt.X-down.Value.X;var dy=pt.Y-down.Value.Y;
@@ -296,7 +302,8 @@ partial class Meter:Form {
   activityFailure=failure="";failures=0;nextRead=nextLog=nextUsage=DateTime.MinValue;InvalidateContent();
  }
  internal void FocusTimer(int mins){
-  if(mins<=0){focusEnd=DateTime.MinValue;focusBase=null;sessionNote="";InvalidateContent();return;}
+  if(mins<0||mins>MaxFocusMinutes)return;
+  if(mins==0){focusEnd=DateTime.MinValue;focusBase=null;sessionNote="";InvalidateContent();return;}
   focusEnd=DateTime.UtcNow.AddMinutes(mins);focusBase=Fresh?online:null;sessionNote="";
   DisplayNotice("alert.begin",new NoticeLine("alert.count",mins.ToString()));InvalidateContent();
  }

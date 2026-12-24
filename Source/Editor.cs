@@ -136,7 +136,7 @@ sealed partial class Designer:Form {
   size.Minimum=6;size.Maximum=96;size.DecimalPlaces=1;size.Increment=.5m;size.TextAlign=HorizontalAlignment.Center;
   Put(size,546,475,103,29);size.ValueChanged+=(o,e)=>Change();
   Flag(bold,"加粗",666,56);Flag(strike,"删除线",726,68);Flag(under,"下划线",798,86);
-  help=Caption("留空可隐藏文字。保留花括号变量即可更新读数。",264,511,620,24,12);
+  help=Caption("留空可隐藏文字。内容超出区域时自动缩小，保留花括号变量即可更新读数。",264,511,620,24,12);
   ActionButton("语言",129,555,104,Language);
   ActionButton("全部还原",22,555,99,()=>{
    if(MessageBox.Show(this,T("还原所有浮窗文字及样式？取消保存仍能撤销。"),T("还原默认值"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;

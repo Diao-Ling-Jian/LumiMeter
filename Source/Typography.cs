@@ -182,10 +182,12 @@ partial class Meter {
   using(var b=new SolidBrush(c))
   using(var font=style.FontAt(style.Size)){
    SizeF ext=g.MeasureString(text,font,PointF.Empty,fmt);
-   float cx=align==1?rect.Left+rect.Width/2:align==2?rect.Right-ext.Width/2:rect.Left+ext.Width/2;
+   float fit=Math.Min(1f,Math.Min((rect.Width-1)/Math.Max(1,ext.Width),rect.Height/Math.Max(1,ext.Height)));
+   float cx=align==1?rect.Left+rect.Width/2:align==2?rect.Right-ext.Width*fit/2:rect.Left+ext.Width*fit/2;
    var state=g.Save();
    g.SetClip(rect,CombineMode.Intersect);
    g.TranslateTransform(cx,rect.Top+rect.Height/2);
+   g.ScaleTransform(fit,fit);
    g.DrawString(text,font,b,0,0,fmt);
    g.Restore(state);
   }

@@ -5,15 +5,18 @@ using System.Drawing;
 namespace LumiMeter {
 static partial class SeasonalSky {
  const double Rad=Math.PI/180;
- struct Star {
+ internal struct Star {
   internal readonly int Hip;
   internal readonly double Ra,Dec,Parsecs,Mag,BV;
-  internal Star(int hip,double ra,double dec,double pc,double mag,double bv){
+  internal readonly string Name,Constellation,Spectrum;
+  internal Star(int hip,double ra,double dec,double pc,double mag,double bv,string name,string constellation,string spectrum){
+   Name=name;Constellation=constellation;Spectrum=spectrum;
    Hip=hip;Ra=ra*15*Rad;Dec=dec*Rad;Parsecs=pc;Mag=mag;BV=bv;
   }
  }
  internal struct Light {
-  internal int Hip;
+  internal Star Data;
+  internal int Hip{get{return Data.Hip;}}
   internal PointF Point;
   internal Color Color;
   internal float Radius;
@@ -25,7 +28,7 @@ static partial class SeasonalSky {
  // Fixed northern-sky views. Stereographic projection, east to the left.
  // Distance cancels in a direction projection. Apparent magnitude already
  // includes distance attenuation, so it must not be applied a second time.
- internal static Light[] Project(int season){
+ internal static Light[] Project(int season,bool backgroundOnly=false){
   double ra=new[]{13,19.6,0,5.15}[season]*15*Rad;
   double dec=new[]{16,24,23,5}[season]*Rad;
   double north=Math.Sin(dec),equator=Math.Cos(dec);
@@ -38,7 +41,12 @@ static partial class SeasonalSky {
    double scale=570/(star.Parsecs+forward);
    var p=new PointF((float)(Meter.CW*.5-y*scale),(float)(Meter.CH*.5-(equator*z-north*x)*scale));
    if(p.X<2||p.X>Meter.CW-2||p.Y<2||p.Y>Meter.CH-2)continue;
-   result.Add(new Light{Hip=star.Hip,Point=p,Color=Tint(star.BV),
+   // Fit the same field of view between the rounded corners and the shortcuts.
+   if(backgroundOnly){
+    const float fit=372f/Meter.CW;
+    p=new PointF(10+p.X*fit,Meter.CH*.5f+(p.Y-Meter.CH*.5f)*fit);
+   }
+   result.Add(new Light{Data=star,Point=p,Color=Tint(star.BV),
     Radius=(float)(.49+1.28*Math.Pow(10,-.19*star.Mag)),Phase=star.Hip%97,Rate=.8+star.Hip%9*.17});
   }
   return result.ToArray();
@@ -52,14 +60,16 @@ static partial class SeasonalSky {
 }
 partial class Meter {
  int skySeason=-1;
+ bool skyFitted;
  SeasonalSky.Light[] lights;
  internal int? sampleMonth=null;
  static readonly int[] orion={27989,25336,25930,24436,27366,26727,27989,26727,26311,25930};
  PointF[] outline;
  void Stars(Graphics g,double seconds){
   int season=SeasonalSky.Season(sampleMonth??DateTime.Now.Month);
-  if(skySeason!=season){
-   lights=SeasonalSky.Project(season);
+  if(skySeason!=season||skyFitted!=cfg.BackgroundOnly){
+   ClearStar();skyFitted=cfg.BackgroundOnly;
+   lights=SeasonalSky.Project(season,skyFitted);
    outline=null;
    if(season==3){
     outline=Array.ConvertAll(orion,hip=>Array.Find(lights,l=>l.Hip==hip).Point);

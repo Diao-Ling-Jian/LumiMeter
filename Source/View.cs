@@ -21,7 +21,7 @@ partial class Meter {
    new[]{0x13172e,0x222642,0x404566,0xf9f6ff,0xc4c9ef,0x94e4ff,0xe1b4ff,0xffca83,0x393d75}
   };
   var c=palette[activeTheme];bg=Hex(c[0]);block=Hex(c[1]);rail=Hex(c[2]);ink=Hex(c[3]);hint=Hex(c[4]);
-  accent=Hex(c[5]);secondary=Hex(c[6]);warn=Hex(c[7]);muted=Hex(c[8]);BackColor=cfg.Mode==1?block:bg;
+  accent=Hex(c[5]);secondary=Hex(c[6]);warn=Hex(c[7]);muted=Hex(c[8]);BackColor=!Expanded&&cfg.Mode==1?block:bg;
  }
  int Pixels(double n){return (int)Math.Round(n*scale);}
  void SetScale(int dpi){
@@ -29,9 +29,11 @@ partial class Meter {
   if(Math.Abs(scale-s)>.01f){scale=s;LayoutCard();}
  }
  internal void LayoutCard(){
-  ReleaseLayer();Colors();UpdateFlow();ClientSize=cfg.Mode==0&&Starlight?new Size(Pixels(204),Pixels(26)):cfg.Mode==0?new Size(Pixels(176),Pixels(10)):cfg.Mode==1?new Size(Pixels(NormalWidth),Pixels(184)):new Size(Pixels(CW),Pixels(CH));
+  ClearStar();ReleaseLayer();Colors();UpdateFlow();
+  ClientSize=Expanded?new Size(Pixels(CW),Pixels(CH)):cfg.Mode==1?new Size(Pixels(NormalWidth),Pixels(184)):
+   Starlight?new Size(Pixels(204),Pixels(26)):new Size(Pixels(176),Pixels(10));
   var old=Region;
-  using(var p=Rounded(new RectangleF(0,0,Width,Height),Pixels(cfg.Mode==0?(Starlight?13:5):PanelRadius)))Region=new Region(p);
+  using(var p=Rounded(new RectangleF(0,0,Width,Height),Pixels(!Expanded&&cfg.Mode==0?(Starlight?13:5):PanelRadius)))Region=new Region(p);
   if(old!=null)old.Dispose();
   InvalidateContent();
  }
@@ -74,8 +76,12 @@ partial class Meter {
   return n>=100000000?Fmt(Math.Round(n.Value/100000000,1))+"亿":n>=10000?Fmt(Math.Round(n.Value/10000,1))+"万":n.Value.ToString("N0",CultureInfo.InvariantCulture);
  }
  string FocusClock(){
-  var t=focusEnd-DateTime.UtcNow;
-  return t.TotalSeconds>0?((int)t.TotalMinutes).ToString("00")+":"+t.Seconds.ToString("00"):"00:00";
+  return FormatFocus(focusEnd-DateTime.UtcNow);
+ }
+ internal static string FormatFocus(TimeSpan remaining){
+  int seconds=(int)Math.Ceiling(Math.Max(0,remaining.TotalSeconds));
+  string prefix=seconds>=3600?(seconds/3600).ToString("00")+":":"";
+  return prefix+(seconds/60%60).ToString("00")+":"+(seconds%60).ToString("00");
  }
  string ResetText(int k,bool relative){
   var w=Current==null?null:Current.Slot[k];

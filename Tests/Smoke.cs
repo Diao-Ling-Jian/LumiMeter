@@ -58,6 +58,13 @@ static class Smoke {
    }
    foreach(float scale in new[]{1f,1.25f,1.5f,2f}){
     m.scale=scale;m.LayoutCard();
+    int row=0;
+    foreach(int key in new[]{6,0,1,2,5,3}){
+     var r=m.SideKey(key);
+     Check(r==new RectangleF(396,7+48*row,38,38),"uniform shortcut size and spacing");
+     Check(m.ViewAt(new Point((int)(415*scale),(int)((26+48*row)*scale)))==key,"button center");
+     row++;
+    }
     Func<int,int> hit=y=>m.ViewAt(new Point((int)(415*scale),(int)(y*scale)));
     Check(hit(261)==3&&hit(212)==5&&hit(25)==6,"side keys");
     Check(m.ViewAt(new Point((int)(380*scale),(int)(28*scale)))==-1,"pin aligned with rail");
@@ -85,10 +92,13 @@ static class Smoke {
    Check(String.Join("/",groups.Items.Cast<string>())=="正常/精彩/手动填写/连接详情/额度提醒/专注提醒","groups");
    Check(Meter.SplitLines(editor.Work.Get("phrases").Pattern).SequenceEqual(new[]{"坏了，用户彻底怒了","龙哥就是龙！","我是不能同时当你的妈妈、老婆和女仆的","吃什么","我很可爱，请给我token"}),"default phrases");
    using(var image=new Bitmap(420,45))using(var graphics=Graphics.FromImage(image)){
-    var longLine=new string('字',120);
+    var longLine="长长长长长长长长长长长长长长尾";
     Meter.InkText(graphics,new Letter{Size=30},longLine,new RectangleF(0,0,160,40),Color.White,0);
-    bool visible=false;for(int px=0;px<90;px++)for(int py=0;py<40;py++)if(image.GetPixel(px,py).A>0)visible=true;
-    Check(visible,"long phrase keeps configured size");
+    int top=40,bottom=0,right=0;
+    for(int px=0;px<420;px++)for(int py=0;py<40;py++)if(image.GetPixel(px,py).A>0){
+     top=Math.Min(top,py);bottom=Math.Max(bottom,py);right=px;
+    }
+    Check(right>145&&right<160&&bottom-top>4&&bottom-top<17,"long phrase shrinks to fit");
    }
    editor.SelectField("title");editor.pattern.Text="自定义";
    Run(editor,"Language");
@@ -142,6 +152,101 @@ static class Smoke {
    Run(pipe,"Receive","{\"id\":14,\"result\":"+json+"}");Check(reads==0,"late response");
   }
  }
+ static void Focus(){
+  Check(Meter.FocusMinutes("0","01")==1&&Meter.FocusMinutes("23","59")==1439&&Meter.FocusMinutes("24","00")==1440,"focus bounds");
+  Check(Meter.FocusMinutes("24","1")==0&&Meter.FocusMinutes("0","0")==0&&Meter.FocusMinutes("0","60")==0&&
+   Meter.FocusMinutes("1.5","0")==0&&Meter.FocusMinutes("-1","0")==0&&Meter.FocusMinutes("","0")==0,"invalid durations");
+  Check(Meter.FormatFocus(TimeSpan.FromMinutes(1440))=="24:00:00"&&Meter.FormatFocus(TimeSpan.FromSeconds(3600))=="01:00:00"&&
+   Meter.FormatFocus(TimeSpan.FromSeconds(3599))=="59:59"&&Meter.FormatFocus(TimeSpan.FromSeconds(.01))=="00:01","focus formats");
+  var s=new Settings{Theme=3,Mode=2};
+  using(var m=Meter.Example(s)){
+   Run(m,"BuildMenu");
+   var menu=Get<ContextMenuStrip>(m,"menu");
+   Check(((ToolStripMenuItem)menu.Items["专注计时"]).DropDownItems["自定义…"]!=null,"custom entry");
+   m.FocusTimer(1440);DateTime end=m.focusEnd;
+   Check(end>DateTime.UtcNow.AddMinutes(1439)&&end<=DateTime.UtcNow.AddDays(1),"full day");
+   m.FocusTimer(1441);Check(m.focusEnd==end,"invalid input leaves timer alone");
+   foreach(bool en in new[]{false,true}){
+    s.English=en;
+    using(var dialog=m.FocusDialog()){
+     dialog.Controls["hours"].Text="24";
+     Check(!((Button)dialog.AcceptButton).Enabled,"reject over 24h");
+     dialog.Controls["minutes"].Text="00";
+     Check(((Button)dialog.AcceptButton).Enabled&&(int)dialog.Tag==1440,"allow full day");
+     Save(dialog,en?"focus-en":"focus");
+     if(output!=null){
+      dialog.BeginInvoke(new Action(()=>{if(en)dialog.CancelButton.PerformClick();else dialog.AcceptButton.PerformClick();}));
+      Check(dialog.ShowDialog()==(en?DialogResult.Cancel:DialogResult.OK),"modal focus accept and cancel");
+     }
+    }
+    Run(m,"BuildMenu");
+    Check(((ToolStripMenuItem)menu.Items[5]).DropDownItems["结束计时"]!=null,"end timer");
+   }
+   m.FocusTimer(0);Check(m.focusEnd==DateTime.MinValue&&m.focusBase==null,"clear timer");
+   m.Stop();
+  }
+ }
+ static void Background(){
+  var s=new Settings{Mode=3,Theme=3};
+  using(var m=Meter.Example(s)){
+   m.sampleMonth=12;m.previewTime=0;
+   Run(m,"BuildMenu");
+   var menu=Get<ContextMenuStrip>(m,"menu");
+   var effects=(ToolStripMenuItem)menu.Items["动效"];
+   effects.DropDownItems["背景突出"].PerformClick();
+   Check(s.BackgroundOnly&&new JavaScriptSerializer().Deserialize<Settings>(new JavaScriptSerializer().Serialize(s)).BackgroundOnly,"persist background");
+   Check(m.ViewAt(new Point(100,135))==-1,"hidden monitor");
+   Check(!(bool)typeof(Meter).GetMethod("OverBuddy",flags).Invoke(m,new object[]{new Point(25,25)}),"hidden portrait");
+   for(int season=0;season<4;season++){
+    var lights=SeasonalSky.Project(season,true);
+    Check(lights.Length==SeasonalSky.Project(season).Length&&lights.All(l=>l.Point.X<384&&l.Point.Y>10&&l.Point.Y<282&&
+     l.Data.Name!=""&&l.Data.Spectrum!=""&&l.Data.Constellation!=""),"full star field clear of rail");
+   }
+   var sirius=SeasonalSky.Project(3,true).Single(l=>l.Hip==32349);
+   Check(SeasonalSky.DisplayName(sirius.Data,false)=="天狼星  Sirius"&&SeasonalSky.Coordinates(sirius.Data,true)=="RA 06h45m09s    Dec −16°42′58″","Sirius coordinates");
+   foreach(float scale in new[]{1f,1.25f,1.5f,2f}){
+    m.scale=scale;m.LayoutCard();m.regions.Clear();
+    using(var b=Capture(m))Check(m.regions.Count==0,"no foreground fields");
+    var p=Point.Round(new PointF(sirius.Point.X*scale,sirius.Point.Y*scale));
+    m.TrackStar(p,0);m.TrackStar(new Point(p.X+1,p.Y),1);
+    Check(m.HighlightedHip(1.999)==0&&m.HighlightedHip(2)==32349,"two second dwell");
+    m.previewTime=2;
+    using(var image=Capture(m))Check(Get<Bitmap>(m,"starCard")!=null,"draw cached info");
+    if(scale==2)Save(m,"star-info");
+    Run(m,"OnMouseLeave",EventArgs.Empty);
+    Check(m.HighlightedHip(8)==0&&Get<Bitmap>(m,"starCard")==null,"dismiss on leave");
+    m.TrackStar(p,0);m.TrackStar(new Point((int)(415*scale),(int)(26*scale)),1);
+    Check(m.HighlightedHip(4)==0,"shortcut cancels dwell");
+   }
+   Save(m,"background");
+   var mouse=new MouseEventArgs(MouseButtons.None,0,(int)(sirius.Point.X*m.scale),(int)(sirius.Point.Y*m.scale),0);
+   m.previewTime=null;
+   Run(m,"OnMouseMove",mouse);
+   var clock=Get<Stopwatch>(m,"clock");
+   Check(m.HighlightedHip(clock.Elapsed.TotalSeconds)==0,"mouse event starts dwell");
+   if(output!=null){
+    Thread.Sleep(2050);
+    using(var b=Capture(m))Check(m.HighlightedHip(clock.Elapsed.TotalSeconds)==32349&&Get<Bitmap>(m,"starCard")!=null,"stationary pointer highlights star");
+   }
+   Run(m,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,mouse.X,mouse.Y,0));
+   Check(m.HighlightedHip(clock.Elapsed.TotalSeconds+3)==0,"drag cancels hover");
+   Run(m,"OnMouseUp",new MouseEventArgs(MouseButtons.Left,1,mouse.X,mouse.Y,0));
+   s.English=true;Run(m,"BuildMenu");
+   var toggle=(ToolStripMenuItem)((ToolStripMenuItem)menu.Items["动效"]).DropDownItems["背景突出"];
+   Check(toggle.Checked&&toggle.Text=="Background only","translated background state");
+   toggle.PerformClick();Check(!s.BackgroundOnly&&s.Mode==3,"restore monitor");
+   Run(m,"OnMouseMove",mouse);
+   Check(m.HighlightedHip(clock.Elapsed.TotalSeconds+3)==0,"no star hover in regular mode");
+   for(int mode=0;mode<4;mode++){
+    s.Mode=mode;s.Theme=mode;m.LayoutCard();var size=m.Size;
+    toggle.PerformClick();m.regions.Clear();
+    using(var b=Capture(m))Check(m.Width==892&&m.regions.Count==0&&m.ViewAt(new Point(830,532))==3,"background from every mode");
+    toggle.PerformClick();Check(m.Size==size&&s.Mode==mode,"return to original mode");
+   }
+   toggle.PerformClick();Run(m,"ChooseView",1);Check(!s.BackgroundOnly&&s.Mode==2&&s.Tab==1,"shortcut exits background");
+   m.Stop();
+  }
+ }
  static void Logic(Meter m,Settings s){
   Check(!typeof(Meter).GetFields(flags).Any(x=>x.FieldType==typeof(ToolTip))&&!Words.Index.Keys.Any(x=>x.StartsWith("tip.")),"no hover popup");
   Run(m,"ClearData");Run(m,"Success",Sample(66,72,101));Run(m,"Success",Sample(99,68,295));
@@ -168,11 +273,13 @@ static class Smoke {
    Check(choices[0].Text=="启用提示音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
    choices[0].PerformClick();Check(!s.CompletionSound,"mute");choices[0].PerformClick();
    s.UseImportedSound=true;choices[2].PerformClick();Check(!s.UseImportedSound&&s.CompletionSound,"default");
-   Check(items[3].Text=="动效帧率"&&items[items.Count-2].Text=="连接详情"&&items[items.Count-3].Text=="编辑","menu");
+   Check(items[3].Text=="动效"&&items[items.Count-2].Text=="连接详情"&&items[items.Count-3].Text=="编辑","menu");
   }
   for(int i=0;i<3;i++){Run(m,"SetHover",i);Check(m.Cursor==Cursors.Default,"pointer");}
   Run(m,"SetHover",-1);
-  foreach(ToolStripMenuItem item in ((ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[3]).DropDownItems){
+  var effects=((ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items["动效"]).DropDownItems;
+  Check(effects.Count==2&&effects["背景突出"]!=null,"background submenu");
+  foreach(ToolStripMenuItem item in ((ToolStripMenuItem)effects["帧率"]).DropDownItems){
    item.PerformClick();Check(item.Text==s.AnimationFps+" FPS"&&Get<FramePump>(m,"flow").Rate==s.AnimationFps,"rate");
   }
  }
@@ -377,7 +484,7 @@ static class Smoke {
     Check(m.Width==669&&m.Height==438&&m.ViewAt(new Point(125,235))==4,"monitor layout");
     Run(m,"BuildMenu");
     var modes=(ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[0];
-    Check(modes.DropDownItems.Count==4&&modes.DropDownItems[3].Text=="监控","monitor menu");
+    Check(modes.DropDownItems.Count==3&&modes.DropDownItems["监控"]==null,"no duplicate monitor menu");
     var t=DateTime.Today.AddHours(10).AddMinutes(18);
     m.AddTrace(new TaskEntry(t,"start","开始处理任务"));
     m.AddTrace(new TaskEntry(t.AddSeconds(5),"file","查看  README.md"));
@@ -491,7 +598,10 @@ static class Smoke {
      m.sampleHour=2;s.Theme=1;m.LayoutCard();
      var menu=Get<ContextMenuStrip>(m,"menu");
      menu.Opacity=0;menu.Show(new Point(25,25));menu.Update();
-     Save(menu,"menu");menu.Close();
+     Save(menu,"menu");
+     var effects=(ToolStripMenuItem)menu.Items["动效"];
+     effects.DropDown.Opacity=0;effects.ShowDropDown();
+     Save(effects.DropDown,"effects");menu.Close();
      var quick=Get<ContextMenuStrip>(m,"quick");quick.Opacity=0;
      foreach(int mode in new[]{0,1,2}){
       s.Mode=mode;m.sampleHour=2;m.LayoutCard();
@@ -669,7 +779,7 @@ static class Smoke {
    using(var audio=new System.Media.SoundPlayer(Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))){audio.Load();Check(audio.IsLoadCompleted,"audio");}
    var old=new Settings();old.Texts["n.used"]=new Letter{Pattern="已用 {已用}",Bold=true};
    old.EnsureStyles();Check(old.Texts["n.used"].Pattern=="已用{已用}"&&old.Texts["n.used"].Bold,"spacing migration");
-   PreRelease();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+   PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }

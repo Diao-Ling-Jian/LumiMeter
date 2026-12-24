@@ -14,18 +14,22 @@ partial class Meter {
  const int SettingsKey=3,TraceKey=4,MonitorKey=5,PinKey=6;
  static readonly int[] normalKeys={0,1,2,SettingsKey};
  static readonly int[] expandedKeys={PinKey,0,1,2,MonitorKey,SettingsKey};
- int[] SideKeys{get{return cfg.Mode>=2?expandedKeys:normalKeys;}}
- RectangleF SideKey(int i){
-  if(cfg.Mode==1)return new RectangleF(203,12+i*42,34,34);
-  if(i==PinKey)return new RectangleF(396,9,38,38);
-  int row=i==SettingsKey?4:i==MonitorKey?3:i;
-  return new RectangleF(396,46+row*49,38,38);
+ bool Expanded{get{return cfg.BackgroundOnly||cfg.Mode>=2;}}
+ void ShowMode(int mode){
+  cfg.BackgroundOnly=false;cfg.Mode=mode;Apply();
+ }
+ int[] SideKeys{get{return Expanded?expandedKeys:normalKeys;}}
+ internal RectangleF SideKey(int i){
+  if(!Expanded)return new RectangleF(203,12+i*42,34,34);
+  int row=Array.IndexOf(expandedKeys,i);
+  return new RectangleF(396,7+row*48,38,38);
  }
  internal int ViewAt(Point point){
   float x=point.X/scale,y=point.Y/scale;
-  if(cfg.Mode==3&&new RectangleF(17,107,352,134).Contains(x,y))return TraceKey;
+  if(!cfg.BackgroundOnly&&cfg.Mode==0)return -1;
+  if(!cfg.BackgroundOnly&&cfg.Mode==3&&new RectangleF(17,107,352,134).Contains(x,y))return TraceKey;
   foreach(int i in SideKeys){
-   if(cfg.Mode!=0&&SideKey(i).Contains(x,y))return i;
+   if(SideKey(i).Contains(x,y))return i;
   }
   return -1;
  }
@@ -35,31 +39,37 @@ partial class Meter {
   hoverTab=index;InvalidateContent();
  }
  void ChooseView(int index){
-  if(index==PinKey&&cfg.Mode>=2){SwitchPreview();return;}
-  if(index==MonitorKey&&cfg.Mode>=2){cfg.Mode=3;Apply();return;}
-  if(index==TraceKey&&cfg.Mode==3){InspectTrace();return;}
-  if(index==SettingsKey&&cfg.Mode!=0){
+  if(index==PinKey&&Expanded){SwitchPreview();return;}
+  if(index==MonitorKey&&Expanded){ShowMode(3);return;}
+  if(index==TraceKey&&!cfg.BackgroundOnly&&cfg.Mode==3){InspectTrace();return;}
+  if(index==SettingsKey&&(Expanded||cfg.Mode!=0)){
    var r=SideKey(SettingsKey);
    menu.Show(PointToScreen(new Point(Pixels((int)r.Right+5),Pixels((int)r.Y))));
    return;
   }
-  if(index<0||index>2||cfg.Mode==0)return;
+  if(index<0||index>2)return;
+  if(cfg.BackgroundOnly){cfg.Tab=index;ShowMode(2);return;}
+  if(cfg.Mode==0)return;
   if(cfg.Mode==1)cfg.NormalView=index;else {cfg.Tab=index;cfg.Mode=2;}
   Save();UpdateFlow();InvalidateContent();
  }
  void Navigation(Graphics g){
-  if(cfg.Mode>=2)Line(g,384,20,384,CH-20,Color.FromArgb(140,rail));
-  else Line(g,191,22,191,162,Color.FromArgb(125,rail));
+  if(!cfg.BackgroundOnly){
+   if(Expanded)Line(g,384,20,384,CH-20,Color.FromArgb(140,rail));
+   else Line(g,191,22,191,162,Color.FromArgb(125,rail));
+  }
   foreach(int i in SideKeys){
-   var r=SideKey(i);bool active=i==PinKey?preview:i==MonitorKey?cfg.Mode==3:i==SettingsKey?menu.Visible:cfg.Mode!=3&&(cfg.Mode==2?cfg.Tab:cfg.NormalView)==i;
+   var r=SideKey(i);
+   bool selected=i==MonitorKey?cfg.Mode==3:cfg.Mode!=3&&(cfg.Mode==2?cfg.Tab:cfg.NormalView)==i;
+   bool active=i==PinKey?preview:i==SettingsKey?menu.Visible:!cfg.BackgroundOnly&&selected;
    Color fg=active?ink:hint;
    Box(g,r.X,r.Y,r.Width,r.Height,9,active?Color.FromArgb(30,ink):hoverTab==i?Color.FromArgb(16,ink):Color.Transparent);
    float x=r.X+r.Width/2,y=r.Y+r.Height/2;
    using(var pen=new Pen(fg,1.8f)){
     pen.StartCap=pen.EndCap=LineCap.Round;pen.LineJoin=LineJoin.Round;
     if(i==PinKey){
-     var state=g.Save();g.TranslateTransform(x,y+4);g.RotateTransform(preview?0:35);
-     var pin=new[]{new PointF(-4,-7),new PointF(4,-7),new PointF(3,-1),new PointF(6,2),new PointF(-6,2),new PointF(-3,-1)};
+     var state=g.Save();g.TranslateTransform(x,y);
+     var pin=new[]{new PointF(-4,-8),new PointF(4,-8),new PointF(3,-1),new PointF(6,2),new PointF(-6,2),new PointF(-3,-1)};
      if(preview)using(var brush=new SolidBrush(fg))g.FillPolygon(brush,pin);
      g.DrawPolygon(pen,pin);g.DrawLine(pen,0,2,0,8);g.Restore(state);
     }else if(i==MonitorKey){

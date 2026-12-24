@@ -175,7 +175,7 @@ partial class Meter {
   layerSecond=-1;
  }
  protected override void Dispose(bool disposing){
-  if(disposing){ReleaseLayer();if(voice!=null)voice.Dispose();}
+  if(disposing){ClearStar();ReleaseLayer();if(voice!=null)voice.Dispose();}
   base.Dispose(disposing);
  }
  void Outline(Graphics g,int w,int h,int radius){
@@ -205,6 +205,9 @@ partial class Meter {
  internal void PaintCard(Graphics g,bool cache=false){
   g.SmoothingMode=SmoothingMode.AntiAlias;g.TextRenderingHint=TextRenderingHint.AntiAliasGridFit;
   g.ScaleTransform(scale,scale);
+  if(cfg.BackgroundOnly){
+   Sky(g,cache);DrawStarInfo(g);Navigation(g);return;
+  }
   if(cfg.Mode==0){if(Starlight)Bar(g,2,2,200,22,P(Chosen),!Fresh);else Bar(g,0,0,176,10,P(Chosen),!Fresh);return;}
   if(cfg.Mode==1){if(activeTheme==0)NightCard(g);NormalPage(g);Outline(g,NormalWidth,184,PanelRadius);return;}
   Sky(g,cache);

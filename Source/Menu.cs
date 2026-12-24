@@ -16,7 +16,7 @@ partial class Meter {
    int k=index;
    if(k<2&&Single!=-1&&Single!=k)continue;
    Item(items,k==2?"剩余比例较少的一项":Period(k)+T("额度"),()=>{
-    if(simple){cfg.Period=k;cfg.Mode=0;}else cfg.NormalPeriod=k;
+    if(simple){cfg.Period=k;cfg.Mode=0;cfg.BackgroundOnly=false;}else cfg.NormalPeriod=k;
     Apply();
    },(simple?cfg.Period:cfg.NormalPeriod)==k);
   }
@@ -37,9 +37,8 @@ partial class Meter {
   ClearItems(m);
   var modes=Item(m,"模式").DropDownItems;
   var simple=Item(modes,"简约",null,cfg.Mode==0).DropDownItems;
-  Item(modes,"正常",()=>{cfg.Mode=1;Apply();},cfg.Mode==1);
-  Item(modes,"精彩",()=>{cfg.Mode=2;Apply();},cfg.Mode==2);
-  Item(modes,"监控",()=>{cfg.Mode=3;Apply();},cfg.Mode==3);
+  Item(modes,"正常",()=>ShowMode(1),cfg.Mode==1);
+  Item(modes,"精彩",()=>ShowMode(2),cfg.Mode>=2);
   PeriodItems(simple,true);
   var palette=Item(m,"配色");
   FillThemes(palette.DropDownItems);
@@ -60,7 +59,9 @@ partial class Meter {
    Notice(T("绑定窗口"),T("请在3秒内切换到 ChatGPT。"));
   });
   Item(style,"恢复自动识别 ChatGPT",()=>{preview=false;bound=lastSeen=IntPtr.Zero;bindTime=DateTime.MinValue;});
-  var frames=Item(m,"动效帧率").DropDownItems;
+  var effects=Item(m,"动效").DropDownItems;
+  var frames=Item(effects,"帧率").DropDownItems;
+  Item(effects,"背景突出",()=>{cfg.BackgroundOnly=!cfg.BackgroundOnly;Apply();},cfg.BackgroundOnly);
   foreach(int value in FramePump.Rates){
    int rate=value;
    Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);
@@ -68,6 +69,7 @@ partial class Meter {
   m.Add(new ToolStripSeparator());
   var focus=Item(m,focusEnd>DateTime.UtcNow?T("专注中   ")+FocusClock():"专注计时").DropDownItems;
   foreach(int minutes in new[]{15,25,45,60}){int n=minutes;Item(focus,n+T("分钟"),()=>FocusTimer(n));}
+  Item(focus,"自定义…",CustomFocus);
   if(focusEnd>DateTime.UtcNow)Item(focus,"结束计时",()=>FocusTimer(0));
   var sound=Item(m,"提示音").DropDownItems;
   Item(sound,"启用提示音",()=>{cfg.CompletionSound=!cfg.CompletionSound;completion.MutePending();Save();},cfg.CompletionSound);

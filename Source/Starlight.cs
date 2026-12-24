@@ -9,7 +9,7 @@ partial class Meter {
  internal double? previewTime=null;
  bool Starlight{get{return activeTheme==3;}}
  double Phase{get{return (previewTime??clock.Elapsed.TotalSeconds)*Math.PI/4;}}
- void UpdateFlow(){if(!finished)flow.Enabled=Visible&&!modal&&(cfg.Mode>=2||Starlight&&!ActivityPage);}
+ void UpdateFlow(){if(!finished)flow.Enabled=Visible&&!modal&&(Expanded||Starlight&&!ActivityPage);}
  LinearGradientBrush ThemeBrush(RectangleF r){
   if(!Starlight)return Rainbow(r);
   float z=(float)Math.Sin(Phase)*.17f;

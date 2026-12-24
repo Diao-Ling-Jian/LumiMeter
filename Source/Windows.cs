@@ -23,7 +23,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // See AGENTS.md for prerelease numbering.
- internal const string Version="1.4Pre-2",NumericVersion="1.4.0.2";
+ internal const string Version="1.4Pre-3",NumericVersion="1.4.0.3";
  internal const string Title="LumiMeter "+Version;
 }
 public class Position {
@@ -59,6 +59,7 @@ public class Position {
 }
 public partial class Settings {
  public int Mode=1,Period=2,Tab=0,Interval=20,Theme=0,Alert=20;
+ public bool BackgroundOnly;
  public int SoundVolume=100;
  public bool CompletionSound=true,UseImportedSound=false;
  public bool Snap=true,Lock=false,Online=true,Local=true,ResetNotice=true;
