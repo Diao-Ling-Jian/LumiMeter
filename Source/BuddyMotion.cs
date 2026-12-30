@@ -35,7 +35,9 @@ internal sealed class BuddyMotion {
   if(x!=ox||y!=oy)rest=-1;
   return true;
  }
- internal bool Tick(double now,Rectangle desktop,Rectangle frame,int loss=54){
+ internal bool Captured{get;private set;}
+ internal bool Tick(double now,Rectangle desktop,Rectangle frame,int loss=54,Point home=default(Point),double radius=0){
+  Captured=false;
   Impact=false;
   var wall=Rectangle.Intersect(desktop,frame);
   var bounds=Inside?wall:desktop;
@@ -46,6 +48,7 @@ internal sealed class BuddyMotion {
   // Loss is measured in kinetic energy, proportional to speed squared.
   double dt=elapsed/count,g=1850*scale,bounce=Math.Sqrt(1-Clip(loss,0,100)/100);
   for(int i=0;i<count;i++){
+   double startX=x,startY=y;
    int left=bounds.Left,right=bounds.Right-size,top=bounds.Top,bottom=bounds.Bottom-size;
    if(!wall.IsEmpty&&y+size>wall.Top&&y<wall.Bottom){
     if(x>=wall.Right)left=wall.Right;else right=wall.Left-size;
@@ -86,6 +89,14 @@ internal sealed class BuddyMotion {
       vy+=g*remaining;
      }
     }else{y=next;vy+=g*dt;}
+   }
+   // Sweep each physics step so even the smallest radius catches fast throws.
+   if(radius>0){
+    double dx=x-startX,dy=y-startY,hx=home.X-startX,hy=home.Y-startY;
+    double length=dx*dx+dy*dy;
+    double t=length==0?0:Clip((hx*dx+hy*dy)/length,0,1);
+    double rx=hx-t*dx,ry=hy-t*dy;
+    if(rx*rx+ry*ry<=radius*radius){Captured=true;return true;}
    }
    bool grounded=y==bottom&&vy==0;
    if(grounded&&bounce<1){

@@ -56,7 +56,10 @@ static partial class Smoke {
    Check(Get<SoundClip>(m,"playing")==impact,"explicit audition takes priority");
    var physics=Sub(Sub(menu,"动效"),"龙娘冲击");
    Check(cfg.BuddyImpact&&cfg.ImpactLoss==54,"impact defaults");
-   var magnet=SliderFor(Sub(Sub(menu,"动效"),"龙娘磁吸"),"磁吸强度");
+   var magnets=Sub(physics,"磁吸");
+   Check(!cfg.MagnetFlight,"flight capture opt in");
+   magnets["弹射过程复原"].PerformClick();
+   var magnet=SliderFor(magnets,"磁吸强度");
    Check(magnet.Value==50&&cfg.MagnetStrength==50,"original magnet default");
    magnet.Value=83;
    Check(cfg.MagnetStrength==83&&cfg.ImpactLoss==54,"independent magnet slider");
@@ -67,7 +70,7 @@ static partial class Smoke {
    Check(cfg.ImpactLoss==100&&cfg.ImpactTone.Volume==18,"full loss distinct from volume");
    physics["启用龙娘冲击"].PerformClick();
    var copy=json.Deserialize<Settings>(json.Serialize(cfg));copy.CheckEffects();
-   Check(copy.MagnetStrength==83&&!copy.BuddyImpact&&copy.ImpactLoss==100&&copy.ImpactTone.Volume==18&&!copy.ImpactTone.Imported&&copy.ImpactTone.Enabled&&
+   Check(copy.MagnetFlight&&copy.MagnetStrength==83&&!copy.BuddyImpact&&copy.ImpactLoss==100&&copy.ImpactTone.Volume==18&&!copy.ImpactTone.Imported&&copy.ImpactTone.Enabled&&
     copy.PressTone.Imported&&copy.PressTone.Volume==35&&!copy.PressTone.Enabled&&
     copy.CompletionSound&&copy.UseImportedSound&&copy.SoundVolume==72,"save all effects options");
    copy.MagnetStrength=150;copy.ImpactLoss=-10;copy.ImpactTone=null;copy.PressTone.Volume=999;copy.CheckEffects();

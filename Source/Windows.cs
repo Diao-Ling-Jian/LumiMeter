@@ -61,7 +61,7 @@ public class Position {
 public partial class Settings {
  public int Mode=1,Period=2,Tab=0,Interval=20,Theme=0,Alert=20;
  public bool BackgroundOnly;
- public bool BuddyImpact=true;
+ public bool BuddyImpact=true,MagnetFlight;
  public int ImpactLoss=54,MagnetStrength=50;
  // Keep the original task keys in v2.json.
  internal readonly SoundOptions TaskTone=new SoundOptions{Volume=100};

@@ -25,7 +25,17 @@ partial class Meter {
  BuddyWindow sprite;
  BuddyMotion flight;
  BuddyReturn magnet;
- bool leftHome;
+ bool leftHome,showMagnet;
+ void MagnetRing(Graphics g,float x,float y){
+  float r=(float)SnapRadius;
+  using(var fill=new SolidBrush(Color.FromArgb(48,40,200,172)))
+  using(var outline=new Pen(Color.FromArgb(210,15,65,75),3))
+  using(var edge=new Pen(Color.FromArgb(100,245,210),1.5f)){
+   g.FillEllipse(fill,x-r,y-r,2*r,2*r);
+   g.DrawEllipse(outline,x-r,y-r,2*r,2*r);
+   g.DrawEllipse(edge,x-r,y-r,2*r,2*r);
+  }
+ }
  Point grab,previousPointer;
  double previousTime,throwX,throwY,nextImpact;
  IntPtr flightHost;
@@ -119,7 +129,9 @@ partial class Meter {
    if(!magnet.Tick(now,BuddyHome,out next)){DockBuddy();return;}
   }else{
    if(flight==null)return;
-   if(!flight.Tick(now,flightDesk,Native.Frame(flightHost),cfg.ImpactLoss)){ReturnBuddy();return;}
+   if(!flight.Tick(now,flightDesk,Native.Frame(flightHost),cfg.ImpactLoss,
+      cfg.MagnetFlight?BuddyHome:Point.Empty,cfg.MagnetFlight?SnapRadius*scale:0)){ReturnBuddy();return;}
+   if(flight.Captured){sprite.Location=flight.Location;ReturnBuddy();return;}
    if(flight.Impact&&now>=nextImpact){nextImpact=now+.08;PlayImpact();}
    next=flight.Location;
   }

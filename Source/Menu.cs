@@ -32,7 +32,7 @@ partial class Meter {
    Item(colors,new[]{"极夜","经典","青松","星空"}[k],()=>{cfg.Theme=k;Apply();},activeTheme==k);
   }
  }
- void Slider(ToolStripItemCollection items,string caption,string label,int initial,Action<int> set){
+ ToolStripMenuItem Slider(ToolStripItemCollection items,string caption,string label,int initial,Action<int> set){
   string prefix=T(caption)+"   ";
   var item=Item(items,prefix+initial+"%");
   item.Name=caption;
@@ -42,6 +42,7 @@ partial class Meter {
   popup.ShowImageMargin=false;popup.ShowCheckMargin=false;
   item.DropDownItems.Add(new ToolStripControlHost(slider){AutoSize=false,Size=slider.Size,Margin=Padding.Empty});
   item.DropDownClosed+=(o,e)=>Save();
+  return item;
  }
  void SoundMenu(ToolStripItemCollection items,SoundClip clip){
   var options=clip.Options;
@@ -98,8 +99,21 @@ partial class Meter {
    Save();
   },cfg.BuddyImpact);
   Slider(impact,"碰撞能量损耗",T("碰撞能量损耗"),cfg.ImpactLoss,n=>cfg.ImpactLoss=n);
-  var magnetMenu=Item(effects,"龙娘磁吸").DropDownItems;
-  Slider(magnetMenu,"磁吸强度",T("磁吸强度"),cfg.MagnetStrength,n=>cfg.MagnetStrength=n);
+  var magnetMenu=Item(impact,"磁吸").DropDownItems;
+  Item(magnetMenu,"弹射过程复原",()=>{cfg.MagnetFlight=!cfg.MagnetFlight;Save();},cfg.MagnetFlight);
+  var previewBox=new PictureBox{Size=new Size(Pixels(184),Pixels(96)),BackColor=Pale?Color.White:Color.FromArgb(40,40,42)};
+  previewBox.Paint+=(o,e)=>{
+   var g=e.Graphics;g.ScaleTransform(scale,scale);
+   g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+   g.DrawImage(Art,new RectangleF(69.5f,25.5f,45,45));
+   MagnetRing(g,92,48);
+  };
+  var strength=Slider(magnetMenu,"磁吸强度",T("磁吸强度"),cfg.MagnetStrength,n=>{
+   cfg.MagnetStrength=n;previewBox.Invalidate();Invalidate();
+  });
+  strength.DropDownItems.Add(new ToolStripControlHost(previewBox){AutoSize=false,Size=previewBox.Size,Margin=Padding.Empty});
+  strength.DropDownOpened+=(o,e)=>{showMagnet=true;Invalidate();};
+  strength.DropDownClosed+=(o,e)=>{showMagnet=false;Invalidate();};
   foreach(int value in FramePump.Rates){
    int rate=value;
    Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);

@@ -299,7 +299,7 @@ static partial class Smoke {
   for(int i=0;i<3;i++){Run(m,"SetHover",i);Check(m.Cursor==Cursors.Default,"pointer");}
   Run(m,"SetHover",-1);
   var effects=((ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items["动效"]).DropDownItems;
-  Check(effects.Count==4&&effects["背景突出"]!=null,"background submenu");
+  Check(effects.Count==3&&effects["背景突出"]!=null,"background submenu");
   foreach(ToolStripMenuItem item in ((ToolStripMenuItem)effects["帧率"]).DropDownItems){
    item.PerformClick();Check(item.Text==s.AnimationFps+" FPS"&&Get<FramePump>(m,"flow").Rate==s.AnimationFps,"rate");
   }
@@ -631,11 +631,16 @@ static partial class Smoke {
      var effects=(ToolStripMenuItem)menu.Items["动效"];
      effects.DropDown.Opacity=0;effects.ShowDropDown();
      Save(effects.DropDown,"effects");
-     var magnetMenu=(ToolStripMenuItem)effects.DropDownItems["龙娘磁吸"];
-     magnetMenu.DropDown.Opacity=0;magnetMenu.ShowDropDown();Save(magnetMenu.DropDown,"magnet");
-     magnetMenu.HideDropDown();
      var impact=(ToolStripMenuItem)effects.DropDownItems["龙娘冲击"];
      impact.DropDown.Opacity=0;impact.ShowDropDown();Save(impact.DropDown,"impact");
+     var magnetMenu=(ToolStripMenuItem)impact.DropDownItems["磁吸"];
+     magnetMenu.DropDown.Opacity=0;magnetMenu.ShowDropDown();Save(magnetMenu.DropDown,"magnet");
+     var strength=(ToolStripMenuItem)magnetMenu.DropDownItems["磁吸强度"];
+     strength.DropDown.Opacity=0;strength.ShowDropDown();
+     SliderFor(magnetMenu.DropDownItems,"磁吸强度").Value=80;
+     Save(strength.DropDown,"magnet-range");
+     Check(Get<bool>(m,"showMagnet")&&strength.DropDown.ClientRectangle.Contains(strength.DropDownItems[1].Bounds),"live magnet preview");
+     magnetMenu.HideDropDown();Check(!Get<bool>(m,"showMagnet"),"hide range");
      var loss=(ToolStripMenuItem)impact.DropDownItems["碰撞能量损耗"];
      loss.DropDown.Opacity=0;loss.ShowDropDown();
      Check(loss.DropDown.Visible&&loss.DropDown.ClientRectangle.Contains(loss.DropDownItems[0].Bounds),"impact slider fits");

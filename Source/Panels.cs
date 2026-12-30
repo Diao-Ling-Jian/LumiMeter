@@ -215,6 +215,7 @@ partial class Meter {
   Sky(g,cache);
   PlanBadge(g);Buddy(g);
   if(cache)PaintLayer(g);else Content(g);
+  if(showMagnet)MagnetRing(g,Portrait.X+Portrait.Width/2,Portrait.Y+Portrait.Height/2);
   if(ShowLines)ScrollLines(g);
   if(cfg.Mode==3){MonitorBars(g);return;}
   if(Starlight&&Single!=-1){

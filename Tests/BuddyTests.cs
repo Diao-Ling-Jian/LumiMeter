@@ -42,6 +42,12 @@ static partial class Smoke {
   Check(dropped.Tick(.2,desk,frame,0)&&dropped.Location.Y<540,"switch to lossless at rest");
   var gap=new BuddyMotion(new Point(100,0),45,true,0,0,0);
   Check(gap.Tick(.1,desk,new Rectangle(0,0,600,45),0)&&gap.Location.X>100,"lossless narrow gap");
+  foreach(int rate in FramePump.Rates)foreach(int miss in new[]{0,15,35,50})foreach(int strength in new[]{0,50,100}){
+   var shot=new BuddyMotion(new Point(60,150),45,false,3200,0,0);
+   double radius=BuddyReturn.Radius(strength);
+   for(int i=1;i<=rate/20&&!shot.Captured;i++)shot.Tick(i/(double)rate,desk,frame,0,new Point(120,150-miss),radius);
+   Check(shot.Captured==(miss<radius),"flight radius at "+rate);
+  }
   var home=new Point(9,5);
   Check(BuddyReturn.Radius(0)==6&&BuddyReturn.Radius(50)==24&&BuddyReturn.Radius(100)==42,"magnet radii");
   Point slow,normal,fast;
