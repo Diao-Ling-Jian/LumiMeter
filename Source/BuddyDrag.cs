@@ -7,10 +7,11 @@ namespace LumiMeter {
 sealed class BuddyReturn {
  readonly Point from;
  readonly double start,duration;
- internal BuddyReturn(Point at,Point home,int side,double now){
+ internal static double Radius(int strength){return 6+.36*strength;}
+ internal BuddyReturn(Point at,Point home,int side,double now,int strength=50){
   from=at;start=now;
   double dx=at.X-home.X,dy=at.Y-home.Y;
-  duration=.20+Math.Min(.26,.012*Math.Sqrt(dx*dx+dy*dy)/side);
+  duration=(.20+Math.Min(.26,.012*Math.Sqrt(dx*dx+dy*dy)/side))/(.5+strength*.01);
  }
  internal bool Tick(double now,Point home,out Point next){
   double t=Math.Max(0,(now-start)/duration);
@@ -30,6 +31,7 @@ partial class Meter {
  IntPtr flightHost;
  Rectangle flightDesk;
  Point BuddyHome{get{return PointToScreen(new Point(Pixels(Portrait.X),Pixels(Portrait.Y)));}}
+ double SnapRadius{get{return BuddyReturn.Radius(cfg.MagnetStrength);}}
  double HomeDistance(Point at){
   Point home=BuddyHome;
   double dx=at.X-home.X,dy=at.Y-home.Y;
@@ -37,7 +39,7 @@ partial class Meter {
  }
  void GrabBuddy(Point point,Point offset){
   flight=null;magnet=null;grab=offset;previousPointer=point;
-  leftHome=sprite!=null&&HomeDistance(sprite.Location)>=34;
+  leftHome=sprite!=null&&HomeDistance(sprite.Location)>=SnapRadius+10;
   previousTime=clock.Elapsed.TotalSeconds;throwX=throwY=0;
  }
  void DragBuddy(Point point){
@@ -54,8 +56,8 @@ partial class Meter {
   var at=new Point(point.X-grab.X,point.Y-grab.Y);
   // Arm only after leaving the portrait so the initial drag can escape.
   double distance=HomeDistance(at);
-  if(distance>=34)leftHome=true;
-  if(sprite!=null&&leftHome&&distance<=24){ReturnBuddy();return;}
+  if(distance>=SnapRadius+10)leftHome=true;
+  if(sprite!=null&&leftHome&&distance<=SnapRadius){ReturnBuddy();return;}
   if(sprite!=null){sprite.Location=at;return;}
   var window=new BuddyWindow();
   window.MouseDown+=(s,e)=>{
@@ -93,7 +95,7 @@ partial class Meter {
   DragBuddy(point);
   ReleaseBuddy();
   if(sprite==null||magnet!=null)return;
-  if(!cfg.BuddyImpact||HomeDistance(sprite.Location)<=24){ReturnBuddy();return;}
+  if(!cfg.BuddyImpact||HomeDistance(sprite.Location)<=SnapRadius){ReturnBuddy();return;}
   sprite.Capture=false;
   flightDesk=Screen.FromPoint(point).WorkingArea;
   flightHost=BuddyHost(point);
@@ -106,7 +108,7 @@ partial class Meter {
  void ReturnBuddy(){
   flight=null;
   ReleaseBuddy();sprite.Capture=false;
-  magnet=new BuddyReturn(sprite.Location,BuddyHome,sprite.Width,clock.Elapsed.TotalSeconds);
+  magnet=new BuddyReturn(sprite.Location,BuddyHome,sprite.Width,clock.Elapsed.TotalSeconds,cfg.MagnetStrength);
  }
  void AnimateBuddy(){
   if(sprite==null)return;

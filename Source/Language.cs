@@ -110,6 +110,8 @@ static class EnglishUI {
   {"龙娘按压","Lumi press"},
   {"龙娘冲击","Lumi impact"},
   {"启用龙娘冲击","Enable Lumi impact"},
+  {"龙娘磁吸","Lumi magnet"},
+  {"磁吸强度","Magnet strength"},
   {"碰撞能量损耗","Collision energy loss"},
   {"启用声音","Enable sound"},
   {"默认","Default"},

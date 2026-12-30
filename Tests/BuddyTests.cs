@@ -43,6 +43,13 @@ static partial class Smoke {
   var gap=new BuddyMotion(new Point(100,0),45,true,0,0,0);
   Check(gap.Tick(.1,desk,new Rectangle(0,0,600,45),0)&&gap.Location.X>100,"lossless narrow gap");
   var home=new Point(9,5);
+  Check(BuddyReturn.Radius(0)==6&&BuddyReturn.Radius(50)==24&&BuddyReturn.Radius(100)==42,"magnet radii");
+  Point slow,normal,fast;
+  var far=new Point(450,0);
+  new BuddyReturn(far,Point.Empty,45,0,0).Tick(.1,Point.Empty,out slow);
+  new BuddyReturn(far,Point.Empty,45,0,50).Tick(.1,Point.Empty,out normal);
+  new BuddyReturn(far,Point.Empty,45,0,100).Tick(.1,Point.Empty,out fast);
+  Check(slow.X>normal.X&&normal.X>fast.X,"stronger magnet returns faster");
   var pull=new BuddyReturn(stopped,home,45,1);
   Point at;
   Check(pull.Tick(1,home,out at)&&at==stopped,"magnet starts at current location");

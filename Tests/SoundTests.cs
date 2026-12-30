@@ -56,6 +56,10 @@ static partial class Smoke {
    Check(Get<SoundClip>(m,"playing")==impact,"explicit audition takes priority");
    var physics=Sub(Sub(menu,"动效"),"龙娘冲击");
    Check(cfg.BuddyImpact&&cfg.ImpactLoss==54,"impact defaults");
+   var magnet=SliderFor(Sub(Sub(menu,"动效"),"龙娘磁吸"),"磁吸强度");
+   Check(magnet.Value==50&&cfg.MagnetStrength==50,"original magnet default");
+   magnet.Value=83;
+   Check(cfg.MagnetStrength==83&&cfg.ImpactLoss==54,"independent magnet slider");
    var slider=SliderFor(physics,"碰撞能量损耗");
    slider.Value=-1;
    Check(cfg.ImpactLoss==0&&physics["碰撞能量损耗"].Text.EndsWith("0%"),"lossless endpoint");
@@ -63,11 +67,11 @@ static partial class Smoke {
    Check(cfg.ImpactLoss==100&&cfg.ImpactTone.Volume==18,"full loss distinct from volume");
    physics["启用龙娘冲击"].PerformClick();
    var copy=json.Deserialize<Settings>(json.Serialize(cfg));copy.CheckEffects();
-   Check(!copy.BuddyImpact&&copy.ImpactLoss==100&&copy.ImpactTone.Volume==18&&!copy.ImpactTone.Imported&&copy.ImpactTone.Enabled&&
+   Check(copy.MagnetStrength==83&&!copy.BuddyImpact&&copy.ImpactLoss==100&&copy.ImpactTone.Volume==18&&!copy.ImpactTone.Imported&&copy.ImpactTone.Enabled&&
     copy.PressTone.Imported&&copy.PressTone.Volume==35&&!copy.PressTone.Enabled&&
     copy.CompletionSound&&copy.UseImportedSound&&copy.SoundVolume==72,"save all effects options");
-   copy.ImpactLoss=-10;copy.ImpactTone=null;copy.PressTone.Volume=999;copy.CheckEffects();
-   Check(copy.ImpactLoss==0&&copy.ImpactTone.Volume==72&&copy.PressTone.Volume==100,"invalid channel isolated");
+   copy.MagnetStrength=150;copy.ImpactLoss=-10;copy.ImpactTone=null;copy.PressTone.Volume=999;copy.CheckEffects();
+   Check(copy.MagnetStrength==100&&copy.ImpactLoss==0&&copy.ImpactTone.Volume==72&&copy.PressTone.Volume==100,"invalid channel isolated");
    cfg.English=true;Run(m,"BuildMenu");
    Check(menu["声音"].Text=="Sound"&&Sub(menu,"声音")["任务提示"].Text=="Task alert"&&
     Sub(Sub(menu,"动效"),"龙娘冲击")["碰撞能量损耗"].Text=="Collision energy loss   100%","English sound and impact options");

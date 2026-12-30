@@ -23,7 +23,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // See AGENTS.md for prerelease numbering.
- internal const string Version="1.5Pre-4",NumericVersion="1.5.0.4";
+ internal const string Version="1.5Pre-5",NumericVersion="1.5.0.5";
  internal const string Title="LumiMeter "+Version;
 }
 #if !STANDBY
@@ -62,7 +62,7 @@ public partial class Settings {
  public int Mode=1,Period=2,Tab=0,Interval=20,Theme=0,Alert=20;
  public bool BackgroundOnly;
  public bool BuddyImpact=true;
- public int ImpactLoss=54;
+ public int ImpactLoss=54,MagnetStrength=50;
  // Keep the original task keys in v2.json.
  internal readonly SoundOptions TaskTone=new SoundOptions{Volume=100};
  public int SoundVolume{get{return TaskTone.Volume;}set{TaskTone.Volume=value;}}
@@ -70,6 +70,7 @@ public partial class Settings {
  public bool UseImportedSound{get{return TaskTone.Imported;}set{TaskTone.Imported=value;}}
  public SoundOptions PressTone=new SoundOptions(),ImpactTone=new SoundOptions();
  internal void CheckEffects(){
+  MagnetStrength=Position.Clamp(MagnetStrength,0,100);
   ImpactLoss=Position.Clamp(ImpactLoss,0,100);
   SoundVolume=Position.Clamp(SoundVolume,0,100);
   if(PressTone==null)PressTone=new SoundOptions();

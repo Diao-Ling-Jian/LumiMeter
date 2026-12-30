@@ -98,6 +98,8 @@ partial class Meter {
    Save();
   },cfg.BuddyImpact);
   Slider(impact,"碰撞能量损耗",T("碰撞能量损耗"),cfg.ImpactLoss,n=>cfg.ImpactLoss=n);
+  var magnetMenu=Item(effects,"龙娘磁吸").DropDownItems;
+  Slider(magnetMenu,"磁吸强度",T("磁吸强度"),cfg.MagnetStrength,n=>cfg.MagnetStrength=n);
   foreach(int value in FramePump.Rates){
    int rate=value;
    Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);
