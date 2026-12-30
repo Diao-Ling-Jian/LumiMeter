@@ -116,7 +116,7 @@ partial class Meter {
   foreach(int value in new[]{30,20,10,5,0}){int n=value;Item(alerts,n>0?T("降至")+n+T("%时通知"):"关闭低额度通知",()=>{cfg.Alert=n;Save();},cfg.Alert==n);}
   var data=Item(m,"数据").DropDownItems;
   Item(data,"官方在线查询",()=>{cfg.Online=!cfg.Online;ClearData();Save();},cfg.Online);
-  Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;StopFeed();completion.Reset();trace.Clear();traceOffset=0;generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
+  Item(data,"本地记录（额度后备与任务事件）",()=>{cfg.Local=!cfg.Local;StopFeed();completion.Reset();ClearTrace();generation++;log=null;nextLog=DateTime.MinValue;Save();InvalidateContent();},cfg.Local);
   Item(data,"手动填写剩余百分比",Manual,hand!=null);
   Item(data,"恢复内置组件",()=>{cfg.ChosenExe="";cli=DesktopCli.Bundled();processCli=null;ClearData();Save();},String.IsNullOrEmpty(cfg.ChosenExe));
   var normalPeriod=Item(data,"单仪表盘周期").DropDownItems;
@@ -157,7 +157,7 @@ partial class Meter {
     if(dlg.ShowDialog()!=DialogResult.OK)return;
     string folder=dlg.SelectedPath;
     if(folder==Path.GetPathRoot(folder)){MessageBox.Show(T("请选择具体的工作文件夹。"),BuildInfo.Title);return;}
-    StopFolder();cfg.WatchFolder=folder;cfg.WatchFiles=cfg.Local=true;trace.Clear();traceOffset=0;Save();PollFolder();InvalidateContent();
+    StopFolder();cfg.WatchFolder=folder;cfg.WatchFiles=cfg.Local=true;ClearTrace();Save();PollFolder();InvalidateContent();
    }
   }finally{modal=false;}
  }

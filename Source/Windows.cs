@@ -23,7 +23,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // See AGENTS.md for prerelease numbering.
- internal const string Version="1.5Pre-3",NumericVersion="1.5.0.3";
+ internal const string Version="1.5Pre-4",NumericVersion="1.5.0.4";
  internal const string Title="LumiMeter "+Version;
 }
 #if !STANDBY

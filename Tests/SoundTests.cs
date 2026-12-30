@@ -72,8 +72,8 @@ static partial class Smoke {
    Check(menu["声音"].Text=="Sound"&&Sub(menu,"声音")["任务提示"].Text=="Task alert"&&
     Sub(Sub(menu,"动效"),"龙娘冲击")["碰撞能量损耗"].Text=="Collision energy loss   100%","English sound and impact options");
    var label=typeof(Meter).GetMethod("TraceLabel",flags);
-   Check((string)label.Invoke(m,new object[]{"窗口 01 开始"})=="Window 01 started"&&
-    (string)label.Invoke(m,new object[]{"窗口 103 结束"})=="Window 103 finished","translated window numbers");
+   Check((string)label.Invoke(m,new object[]{"窗口 LumiMeter 开始"})=="Window LumiMeter started"&&
+    (string)label.Invoke(m,new object[]{"窗口 项目未知 结束"})=="Window Unknown project finished","translated project labels");
   }
  }
 }

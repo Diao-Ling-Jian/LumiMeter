@@ -188,6 +188,8 @@ internal sealed class TaskFeed:IDisposable {
      catch(IOException){if(File.Exists(path))dirty[path]=0;}
      catch(UnauthorizedAccessException){}
     }
+    if(batch.Count>0&&String.Equals(directory,desktop?DesktopEvents.Root:Logs.SessionRoot,StringComparison.OrdinalIgnoreCase))
+     ProjectIndex.Resolve(batch,ProjectIndex.FileName);
    }finally{
     post(()=>{busy=false;if(!closed)foreach(var entry in batch.OrderBy(e=>e.Utc))receive(entry);});
    }

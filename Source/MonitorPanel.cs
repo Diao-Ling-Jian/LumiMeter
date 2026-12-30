@@ -135,22 +135,7 @@ partial class Meter {
    DrawField(g,folder?"monitor.folder":"monitor.local",26,186,334,20,hint,1);
    return;
   }
-  int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);
-  for(int i=first;i<end;i++){
-   var entry=trace[i];float y=143+23*(i-first);
-   Color marker=entry.Kind=="folder"?warn:entry.Kind=="file"?secondary:entry.Kind=="cancel"?warn:entry.Kind=="done"?Hex(0x29b78b):accent;
-   DrawField(g,"monitor.time",30,y,55,20,hint,0,entry.Utc.ToLocalTime().ToString("HH:mm:ss"));
-   Dot(g,92,y+10,2.7f,marker);
-   string text=TraceLabel(entry.Text);
-   if(text.Length>34)text=entry.WindowNumber==0?text.Substring(0,33)+"…":text.Substring(0,23)+"…"+text.Substring(text.Length-10);
-   DrawField(g,entry.Kind=="done"?"monitor.done":"monitor.event",103,y,249,20,ink,0,text);
-  }
-  // All sample timestamps use one style. Make both rows clickable in the editor.
-  if(regions!=null)regions["monitor.time"]=new RectangleF(30,143,55,23*(end-first)-3);
-  if(trace.Count>RowsVisible){
-   float size=Math.Max(9,90f*RowsVisible/trace.Count);
-   Box(g,360,144+(90-size)*(first/(float)(trace.Count-RowsVisible)),2,size,1,Color.FromArgb(120,hint));
-  }
+  PaintTrace(g);
  }
 }
 }

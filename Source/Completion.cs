@@ -24,16 +24,16 @@ internal sealed class CompletionWatch:IDisposable {
  sealed class Session {
   internal int Number;
   internal string Turn="",Project="";
-  internal bool Busy;
+  internal bool Busy,Matched;
   internal DateTime Started,Ended;
   internal long Last;
  }
  internal sealed class Sample {
   internal readonly IntPtr Handle;
   internal readonly int Process,State;
-  internal readonly string Page;
-  internal Sample(IntPtr handle,int process,string page,int state){
-   Handle=handle;Process=process;Page=page;State=state;
+  internal readonly string Page,Project;
+  internal Sample(IntPtr handle,int process,string page,int state,string project=""){
+   Handle=handle;Process=process;Page=page;State=state;Project=project;
   }
  }
  sealed class Window {
@@ -42,6 +42,7 @@ internal sealed class CompletionWatch:IDisposable {
   internal long Started,Last;
   internal DateTime Began,Ready;
   internal bool Reported;
+  internal string Project="";
   internal void Clear(){
    State.Reset();Reported=false;Began=Ready=DateTime.MinValue;
   }
@@ -79,8 +80,8 @@ internal sealed class CompletionWatch:IDisposable {
  internal static int Remaining(DateTime stamp,DateTime now){
   return Math.Max(1,Math.Min(1000,(int)Math.Ceiling(1000-(now-stamp).TotalMilliseconds)));
  }
- static string Label(int number,string status,string project=""){
-  return "窗口 "+(project==""?number.ToString("D2",System.Globalization.CultureInfo.InvariantCulture):project)+" "+status;
+ static string Label(string status,string project=""){
+  return "窗口 "+(project==""?"项目未知":project)+" "+status;
  }
  void AttachProject(Session session,string project){
   if(project==""||session.Project!="")return;
@@ -94,6 +95,7 @@ internal sealed class CompletionWatch:IDisposable {
   Window found=null;
   foreach(var window in windows.Values){
    if(window.Number==0||(!window.Reported&&window.State.Busy)||(session!=null&&window.Number!=session.Number))continue;
+   if(window.Project!=""&&entry.Project!=""&&window.Project!=entry.Project)continue;
    var stamp=start?window.Began:window.Ready;
    if(stamp==DateTime.MinValue||Math.Abs((entry.Utc-stamp).TotalMilliseconds)>1500)continue;
    if(start&&!window.Reported&&entry.Utc>window.Ready)continue;
@@ -147,6 +149,7 @@ internal sealed class CompletionWatch:IDisposable {
   entry.WindowNumber=session.Number;
   long now=watch.ElapsedMilliseconds;
   if(match!=null){
+   AttachProject(session,match.Project);
    bool complete=!match.Reported;
    if(complete)session.Ended=start?match.Ready:entry.Utc;
    match.Clear();
@@ -156,16 +159,16 @@ internal sealed class CompletionWatch:IDisposable {
    bool first=!session.Busy;
    if(first||turn!=""){session.Turn=turn;session.Started=entry.Utc;}
    session.Last=now;session.Busy=true;
-   entry.Text=Label(session.Number,"开始",session.Project);
+   entry.Text=Label("开始",session.Project);
    return first&&match==null;
   }
   if(session.Busy&&session.Turn!=""&&turn!=""&&turn!=session.Turn)return false;
   if(!session.Busy&&(turn==""||session.Turn=="")&&(entry.Utc-session.Ended).TotalSeconds<2)return false;
   Remember(turn);
   if(session.Busy)Remember(session.Turn);
-  session.Last=now;session.Ended=entry.Utc;session.Busy=false;session.Turn=turn;
+  session.Last=now;session.Ended=entry.Utc;session.Busy=false;session.Turn=turn;session.Matched=match!=null;
   ignoreUntil=now+1800;
-  entry.Text=Label(session.Number,entry.Kind!="cancel"?"结束":entry.Text=="任务失败"?"失败":"中止",session.Project);
+  entry.Text=Label(entry.Kind!="cancel"?"结束":entry.Text=="任务失败"?"失败":"中止",session.Project);
   if(enabled&&entry.Kind!="cancel"&&DateTime.UtcNow-entry.Utc<=TimeSpan.FromSeconds(30))Schedule(entry.Utc);
   return true;
  }
@@ -188,7 +191,7 @@ internal sealed class CompletionWatch:IDisposable {
     foreach(var h in targets){
      if(!Native.IsWindow(h)||!Native.Match(h,out ignored))continue;
      int pid=Native.Pid(h);
-     try{results[h]=Read(h,pid);}catch(Exception){results[h]=new Sample(h,pid,"",-1);}
+     try{results[h]=Read(h,pid,local);}catch(Exception){results[h]=new Sample(h,pid,"",-1);}
     }
    }finally{
     post(()=>{
@@ -225,26 +228,42 @@ internal sealed class CompletionWatch:IDisposable {
    // Give local lifecycle events time to arrive before reporting the button fallback.
    if(!window.Reported&&covered)continue;
    if(sample.State==1&&!window.State.Busy){
-    window.Started=now;window.Began=DateTime.UtcNow;window.Ready=DateTime.MinValue;
+    window.Started=now;window.Began=DateTime.UtcNow;window.Ready=DateTime.MinValue;window.Project=sample.Project;
    }else if(window.State.Busy){
     if(sample.State!=0)window.Ready=DateTime.MinValue;
     else if(window.Ready==DateTime.MinValue)window.Ready=DateTime.UtcNow;
    }
    bool done=window.State.Observe(sample.State,now);
+   if(sample.Project!=""&&window.Project!=sample.Project){
+    window.Project=sample.Project;
+    if(window.Reported&&ProjectFound!=null)ProjectFound(window.Number,window.Project);
+   }
    if(!window.Reported&&(window.State.Busy||done)&&(!local||now-window.Started>=900)){
-    if(window.Number==0)window.Number=++serial;
+    window.Number=++serial;
     window.Reported=true;
-    if(WindowEvent!=null)WindowEvent(new TaskEntry(window.Began,"start",Label(window.Number,"开始")){WindowNumber=window.Number});
+    if(WindowEvent!=null)WindowEvent(new TaskEntry(window.Began,"start",Label("开始",window.Project)){WindowNumber=window.Number});
    }
    if(done&&window.Reported){
+    // A named completion can arrive while a previously observed button
+    // is still in the one-second ready check. Consume only a unique pair.
+    if(local&&windows.Values.Count(w=>w.Reported)==1){
+     var recent=sessions.Values.Where(s=>!s.Busy&&!s.Matched&&s.Project!=""&&
+      (window.Project==""||window.Project==s.Project)&&s.Ended>=window.Began&&
+      Math.Abs((window.Ready-s.Ended).TotalSeconds)<=2.5).Take(2).ToArray();
+     if(recent.Length==1){
+      recent[0].Matched=true;
+      if(ProjectFound!=null)ProjectFound(window.Number,recent[0].Project);
+      window.Clear();continue;
+     }
+    }
     window.Reported=false;
-    if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done",Label(window.Number,"结束")){WindowNumber=window.Number});
+    if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done",Label("结束",window.Project)){WindowNumber=window.Number});
     if(enabled)notify();
    }
   }
  }
  // Only inspect button labels and opaque runtime IDs, never the chat, title or input text.
- static Sample Read(IntPtr h,int pid){
+ static Sample Read(IntPtr h,int pid,bool local){
   var root=AutomationElement.FromHandle(h);
   if(root==null)return new Sample(h,pid,"",-1);
   var filter=new OrCondition(
@@ -274,7 +293,16 @@ internal sealed class CompletionWatch:IDisposable {
       name=="voice mode"||name=="听写"||name=="dictate"||name=="开始听写"||name=="发送按钮")state=0;
   }
   var page=selected??edit;
-  return new Sample(h,pid,page==null?"":String.Join(".",page.GetRuntimeId()),state);
+  string project="";
+  if(local&&state==1&&selected!=null){
+   // A selected page sometimes exposes its session ID. Never infer a
+   // project from the foreground app, a conversation title or a file event.
+   Guid id;
+   try{
+    if(Guid.TryParse(selected.Current.AutomationId,out id))project=ProjectIndex.Lookup(ProjectIndex.FileName,id.ToString());
+   }catch(ElementNotAvailableException){}
+  }
+  return new Sample(h,pid,page==null?"":String.Join(".",page.GetRuntimeId()),state,project);
  }
  public void Dispose(){Reset();}
 }

@@ -109,7 +109,7 @@ partial class Meter:Form {
   menu.Opened+=(s,e)=>InvalidateContent();
   menu.Closed+=(s,e)=>{lastSeen=IntPtr.Zero;SetHover(-1);InvalidateContent();};
   MouseDown+=Press;MouseMove+=Drag;MouseUp+=Release;
-  MouseCaptureChanged+=(s,e)=>{if(!Capture&&buddyDown)DockBuddy();if(!Capture&&down.HasValue){down=null;moving=false;}};
+  MouseCaptureChanged+=(s,e)=>{if(!Capture)traceDrag=0;if(!Capture&&buddyDown)DockBuddy();if(!Capture&&down.HasValue){down=null;moving=false;}};
   MouseLeave+=(s,e)=>{ClearStar();SetHover(-1);Cursor=Cursors.Default;};
   LayoutCard();
  }
@@ -158,6 +158,7 @@ partial class Meter:Form {
  void Press(object sender,MouseEventArgs e){
   ClearStar();
   if(e.Button!=MouseButtons.Left||modal)return;
+  if(BeginTraceDrag(e.Location))return;
   if(OverBuddy(e.Location)){
    GrabBuddy(PointToScreen(e.Location),new Point(e.X-Pixels(9),e.Y-Pixels(5)));
    PressBuddy();return;
@@ -167,6 +168,7 @@ partial class Meter:Form {
  }
  Rectangle Work(Screen screen){return Native.Inset(screen.WorkingArea,Pixels(6));}
  void Drag(object sender,MouseEventArgs e){
+  if(traceDrag!=0){MoveTraceDrag(e.Location);return;}
   if(buddyDown){DragBuddy(PointToScreen(e.Location));return;}
   if(!down.HasValue){
    SetHover(ViewAt(e.Location));
@@ -185,6 +187,10 @@ partial class Meter:Form {
   Location=Position.Move(raw,Size,area,win,snap,out deskDrop);
  }
  void Release(object sender,MouseEventArgs e){
+  if(traceDrag!=0){
+   if(e.Button==MouseButtons.Left){MoveTraceDrag(e.Location);traceDrag=0;Capture=false;}
+   return;
+  }
   if(buddyDown){if(e.Button==MouseButtons.Left)ThrowBuddy(PointToScreen(e.Location));return;}
   if(e.Button!=MouseButtons.Left&&down.HasValue)return;
   bool click=e.Button==MouseButtons.Left&&down.HasValue&&!moving&&pressTab>=0&&pressTab==ViewAt(e.Location)&&
@@ -222,7 +228,7 @@ partial class Meter:Form {
   lastStep=now;
   if(focusEnd!=DateTime.MinValue&&now>=focusEnd)FinishFocus();
   pipe.CheckTimeout();
-  if(modal||down.HasValue)return;
+  if(modal||down.HasValue||traceDrag!=0)return;
   // NotifyIcon temporarily owns the foreground. Showing a previously hidden
   // topmost form here dismisses the shell menu on the first right click.
   bool active=menu.Visible?Visible:Follow();
@@ -318,7 +324,7 @@ partial class Meter:Form {
   hand=null;nextRead=nextLog=nextUsage=DateTime.MinValue;activityFailure="";InvalidateContent();
  }
  void ClearData(){
-  StopFeed();completion.Reset();trace.Clear();traceOffset=0;
+  StopFeed();completion.Reset();ClearTrace();
   CloseCustomNotice();manualRefresh=DateTime.MinValue;
   generation++;pipe.Dispose();online=log=baseline=hand=focusBase=null;activity=null;
   activityFailure=failure="";failures=0;nextRead=nextLog=nextUsage=DateTime.MinValue;InvalidateContent();

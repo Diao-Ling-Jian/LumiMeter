@@ -319,6 +319,7 @@ static class EnglishUI {
   {"{记录}","{Event}"},
   {"访问","Access"},
   {"目录 · ","Folder · "},
+  {"项目未知","Unknown project"},
   {"开始","started"},
   {"结束","finished"},
   {"中止","cancelled"},
@@ -361,7 +362,10 @@ partial class Meter {
   if(!cfg.English)return text;
   if(text.StartsWith("窗口 ",StringComparison.Ordinal)){
    int end=text.LastIndexOf(' ');
-   if(end>3)return "Window "+text.Substring(3,end-3)+" "+T(text.Substring(end+1));
+   if(end>3){
+    string project=text.Substring(3,end-3);
+    return "Window "+(project=="项目未知"?T(project):project)+" "+T(text.Substring(end+1));
+   }
   }
   int split=text.IndexOf("  ",StringComparison.Ordinal);
   if(split<0)return T(text);

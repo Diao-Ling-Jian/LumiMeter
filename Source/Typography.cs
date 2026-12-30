@@ -161,9 +161,9 @@ static class Words {
    Add(key+"left",period+"余量","{剩余}",14,true);
   }
   Add("monitor.missing","没有读数","暂无读数",12,true);
-  Add("monitor.time","记录时间","{时间}",10);
+  Add("monitor.time","记录时间","{时间}",12);
   Add("monitor.event","记录内容","{记录}",12);
-  Add("monitor.done","完成记录","{记录}",12,true);
+  Add("monitor.done","完成记录","{记录}",12);
   Add("monitor.wait","等待提示","等待任务或文件操作",13,true);
   Add("monitor.folder","选择目录提示","在「数据 → 文件监控」选择工作目录",11);
   Add("monitor.local","本地记录提示","在「数据」中启用本地记录以显示更多动态",11);

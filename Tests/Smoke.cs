@@ -876,7 +876,7 @@ static partial class Smoke {
    Check(!old.Texts.ContainsKey("phrases")&&old.Follow.Ok()&&old.Free.Ok()&&old.WatchFolder=="","damaged preferences isolated");
    var closing=Meter.Example(new Settings());closing.Dispose();closing.Dispose();
    Check(Get<bool>(closing,"finished"),"disposing form stops background work");
-   ProjectAndMenus();BuddyFeatures();SoundFeatures();MonitorFeatures();EditorFeatures();Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+   TraceFeatures();ProjectAndMenus();BuddyFeatures();SoundFeatures();MonitorFeatures();EditorFeatures();Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }
