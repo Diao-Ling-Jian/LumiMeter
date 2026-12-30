@@ -1,6 +1,4 @@
 ﻿using System;
-using System.IO;
-using System.Media;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Linq;
@@ -37,8 +35,6 @@ partial class Meter {
   squash=target+offset;
   speed=omega*e*(b*c-a*s)-decay*offset;
  }
- SoundPlayer voice;
- int voiceLevel=-1;
  bool OverBuddy(Point point){return sprite==null&&!cfg.BackgroundOnly&&cfg.Mode>=2&&Portrait.Contains(point.X/scale,point.Y/scale);}
  void Buddy(Graphics g){
   if(sprite!=null)return;
@@ -50,18 +46,7 @@ partial class Meter {
  void PressBuddy(){
   double now=clock.Elapsed.TotalSeconds;Pose(now);holdUntil=now+.066;
   buddyDown=true;Cursor=Cursors.Default;Capture=true;Invalidate();
-  if(cfg.SoundVolume==0)return;
-  try{
-   if(voice==null||voiceLevel!=cfg.SoundVolume){
-    if(voice!=null)voice.Dispose();
-    using(var input=new BinaryReader(typeof(Meter).Assembly.GetManifestResourceStream("Lumi.wav"))){
-     var bytes=input.ReadBytes((int)input.BaseStream.Length);
-     voice=new SoundPlayer(new MemoryStream(CompletionWatch.Scale(bytes,cfg.SoundVolume),false));
-     voiceLevel=cfg.SoundVolume;
-    }
-   }
-   if(!Sample)voice.Play();
-  }catch(Exception){if(voice!=null)voice.Dispose();voice=null;}
+  PlayPress();
  }
  void ReleaseBuddy(){
   if(!buddyDown)return;

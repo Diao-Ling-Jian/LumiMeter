@@ -37,8 +37,10 @@ internal static class DesktopEvents {
   if(space<10||!DateTimeOffset.TryParse(line.Substring(0,space),CultureInfo.InvariantCulture,DateTimeStyles.AssumeUniversal,out ts)||
      ts.UtcDateTime<since||ts.UtcDateTime>DateTime.UtcNow.AddSeconds(3))return null;
   string conversation=Value(line,"conversationId");
-  if(conversation=="null"||!Regex.IsMatch(conversation,@"^[a-zA-Z0-9_-]{1,128}$"))return null;
-  return new TaskEntry(ts.UtcDateTime,kind,kind=="start"||kind=="active"?"开始处理任务":kind=="cancel"?"任务中止":"任务已完成",Value(line,"turnId")){Session=conversation};
+  if(conversation=="null"||conversation=="undefined"||!Regex.IsMatch(conversation,@"^[a-zA-Z0-9_-]{1,128}$"))return null;
+  string turn=Value(line,"turnId");
+  if(!Regex.IsMatch(turn,@"^[a-zA-Z0-9_-]{1,128}$"))turn="";
+  return new TaskEntry(ts.UtcDateTime,kind,kind=="start"||kind=="active"?"开始处理任务":kind=="cancel"?"任务中止":"任务已完成",turn){Session=conversation};
  }
 }
 }

@@ -32,6 +32,35 @@ partial class Meter {
    Item(colors,new[]{"极夜","经典","青松","星空"}[k],()=>{cfg.Theme=k;Apply();},activeTheme==k);
   }
  }
+ void Slider(ToolStripItemCollection items,string caption,string label,int initial,Action<int> set){
+  string prefix=T(caption)+"   ";
+  var item=Item(items,prefix+initial+"%");
+  item.Name=caption;
+  var slider=new VolumeSlider(initial,Pale){AccessibleName=label,Size=new Size(Pixels(184),Pixels(34))};
+  slider.ValueChanged+=(o,e)=>{set(slider.Value);item.Text=prefix+slider.Value+"%";};
+  var popup=(ToolStripDropDownMenu)item.DropDown;
+  popup.ShowImageMargin=false;popup.ShowCheckMargin=false;
+  item.DropDownItems.Add(new ToolStripControlHost(slider){AutoSize=false,Size=slider.Size,Margin=Padding.Empty});
+  item.DropDownClosed+=(o,e)=>Save();
+ }
+ void SoundMenu(ToolStripItemCollection items,SoundClip clip){
+  var options=clip.Options;
+  var sound=Item(items,clip.Name).DropDownItems;
+  Item(sound,"启用声音",()=>{
+   options.Enabled=!options.Enabled;
+   if(clip==taskAudio)completion.MutePending();
+   if(!options.Enabled)StopSound(clip);
+   Save();
+  },options.Enabled);
+  sound.Add(new ToolStripSeparator());
+  Item(sound,"默认",()=>SelectSound(clip,false),!options.Imported);
+  if(options.Imported||(!Sample&&File.Exists(clip.PathName)))
+   Item(sound,"已导入的声音",()=>SelectSound(clip,true),options.Imported);
+  Item(sound,"导入…",()=>ImportSound(clip));
+  sound.Add(new ToolStripSeparator());
+  Slider(sound,"音量",T(clip.Name)+" "+T("音量"),options.Volume,n=>{options.Volume=n;if(n==0)StopSound(clip);});
+  Item(sound,"试听",()=>PlaySound(clip,true));
+ }
  void BuildMenu(){
   var m=menu.Items;
   ClearItems(m);
@@ -62,6 +91,13 @@ partial class Meter {
   var effects=Item(m,"动效").DropDownItems;
   var frames=Item(effects,"帧率").DropDownItems;
   Item(effects,"背景突出",()=>{cfg.BackgroundOnly=!cfg.BackgroundOnly;Apply();},cfg.BackgroundOnly);
+  var impact=Item(effects,"龙娘冲击").DropDownItems;
+  Item(impact,"启用龙娘冲击",()=>{
+   cfg.BuddyImpact=!cfg.BuddyImpact;
+   if(!cfg.BuddyImpact&&sprite!=null)ReturnBuddy();
+   Save();
+  },cfg.BuddyImpact);
+  Slider(impact,"碰撞能量损耗",T("碰撞能量损耗"),cfg.ImpactLoss,n=>cfg.ImpactLoss=n);
   foreach(int value in FramePump.Rates){
    int rate=value;
    Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);
@@ -71,26 +107,11 @@ partial class Meter {
   foreach(int minutes in new[]{15,25,45,60}){int n=minutes;Item(focus,n+T("分钟"),()=>FocusTimer(n));}
   Item(focus,"自定义…",CustomFocus);
   if(focusEnd>DateTime.UtcNow)Item(focus,"结束计时",()=>FocusTimer(0));
-  var notifications=Item(m,"提示").DropDownItems;
-  var sound=Item(notifications,"提示音").DropDownItems;
-  Item(sound,"启用提示音",()=>{cfg.CompletionSound=!cfg.CompletionSound;completion.MutePending();Save();},cfg.CompletionSound);
-  sound.Add(new ToolStripSeparator());
-  Item(sound,"默认",()=>SelectSound(false),!cfg.UseImportedSound);
-  if(cfg.UseImportedSound||(!Sample&&File.Exists(Tone.PathName)))
-   Item(sound,"已导入的提示音",()=>SelectSound(true),cfg.UseImportedSound);
-  Item(sound,"导入…",ImportSound);
-  sound.Add(new ToolStripSeparator());
-  var volume=Item(sound,T("音量   ")+cfg.SoundVolume+"%");
-  var slider=new VolumeSlider(cfg.SoundVolume,Pale){AccessibleName=T("提示音音量"),Size=new Size(Pixels(184),Pixels(34))};
-  slider.ValueChanged+=(o,e)=>{
-   cfg.SoundVolume=slider.Value;completion.Volume=slider.Value;volume.Text=T("音量   ")+slider.Value+"%";
-  };
-  var popup=(ToolStripDropDownMenu)volume.DropDown;
-  popup.ShowImageMargin=false;popup.ShowCheckMargin=false;
-  volume.DropDownItems.Add(new ToolStripControlHost(slider){AutoSize=false,Size=slider.Size,Margin=Padding.Empty});
-  volume.DropDownClosed+=(o,e)=>Save();
-  Item(sound,"试听",()=>completion.Play());
-  var alerts=Item(notifications,"额度提醒").DropDownItems;
+  var sounds=Item(m,"声音").DropDownItems;
+  SoundMenu(sounds,taskAudio);
+  SoundMenu(sounds,pressAudio);
+  SoundMenu(sounds,impactAudio);
+  var alerts=Item(m,"额度提醒").DropDownItems;
   Item(alerts,"检测到重置时通知",()=>{cfg.ResetNotice=!cfg.ResetNotice;Save();},cfg.ResetNotice);
   foreach(int value in new[]{30,20,10,5,0}){int n=value;Item(alerts,n>0?T("降至")+n+T("%时通知"):"关闭低额度通知",()=>{cfg.Alert=n;Save();},cfg.Alert==n);}
   var data=Item(m,"数据").DropDownItems;
@@ -128,7 +149,6 @@ partial class Meter {
    Application.Exit();
   });
   new DesktopMenu(!Pale).Style(menu,Font,true);
-  popup.Padding=new Padding(Pixels(3),Pixels(4),Pixels(3),Pixels(4));
  }
  void PickFolder(){
   modal=true;

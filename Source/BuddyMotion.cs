@@ -8,6 +8,7 @@ internal sealed class BuddyMotion {
  readonly int size;
  readonly double scale;
  internal readonly bool Inside;
+ internal bool Impact{get;private set;}
  double x,y,vx,vy,last,rest=-1;
  internal Point Location{get{return new Point((int)Math.Round(x),(int)Math.Round(y));}}
  internal BuddyMotion(Point start,int side,bool inside,double dx,double dy,double now){
@@ -34,32 +35,63 @@ internal sealed class BuddyMotion {
   if(x!=ox||y!=oy)rest=-1;
   return true;
  }
- internal bool Tick(double now,Rectangle desktop,Rectangle frame){
+ internal bool Tick(double now,Rectangle desktop,Rectangle frame,int loss=54){
+  Impact=false;
   var wall=Rectangle.Intersect(desktop,frame);
   var bounds=Inside?wall:desktop;
   if(Inside||wall.Width<=0||wall.Height<=0)wall=Rectangle.Empty;
   if(!Fit(bounds,wall))return false;
   double elapsed=Math.Max(0,Math.Min(.1,now-last));last=now;
   int count=Math.Max(1,(int)Math.Ceiling(elapsed*240));
-  double dt=elapsed/count;
+  // Loss is measured in kinetic energy, proportional to speed squared.
+  double dt=elapsed/count,g=1850*scale,bounce=Math.Sqrt(1-Clip(loss,0,100)/100);
   for(int i=0;i<count;i++){
    int left=bounds.Left,right=bounds.Right-size,top=bounds.Top,bottom=bounds.Bottom-size;
    if(!wall.IsEmpty&&y+size>wall.Top&&y<wall.Bottom){
     if(x>=wall.Right)left=wall.Right;else right=wall.Left-size;
    }
+   bool supported=y==bottom||!wall.IsEmpty&&y+size==wall.Top&&x+size>wall.Left&&x<wall.Right;
+   if(left==right||bounce==0&&vy>=0&&supported)vx=0;
    x+=vx*dt;
-   if(x<left||x>right){x=Clip(x,left,right);vx*=-.78;}
+   if(x<left||x>right){
+    double edge=x<left?left:right;
+    x=Clip(edge+(edge-x)*bounce,left,right);
+    vx*=-bounce;Impact=true;
+   }
    if(!wall.IsEmpty&&x+size>wall.Left&&x<wall.Right){
     if(y>=wall.Bottom)top=wall.Bottom;else bottom=wall.Top-size;
    }
-   vy+=1850*scale*dt;y+=vy*dt;
-   if(y<top||y>bottom){
-    y=Clip(y,top,bottom);
-    vy=Math.Abs(vy)<90*scale||top==bottom?0:-.68*vy;
+   // A lossless drop directly on the floor needs an initial impulse.
+   // In a gap only one sprite high we can still move horizontally.
+   bool launch=bounce==1&&y==bottom&&Math.Abs(vx)<9*scale&&Math.Abs(vy)<60*scale;
+   if(top==bottom){
+    vy=0;
+    if(launch&&left!=right)vx=420*scale;
+   }else if(launch)vy=-420*scale;
+   if(y!=bottom||vy!=0){
+    double next=y+(vy+.5*g*dt)*dt;
+    if(next<top||next>bottom){
+     // Integrate up to contact and then use the rest of this step for
+     // the rebound. Discarding it slowly drains even a lossless flight.
+     double edge=next<top?top:bottom;
+     double speed=Math.Sqrt(Math.Max(0,vy*vy+2*g*(edge-y)));
+     double hit=next<top?-speed:speed;
+     double remaining=Clip(dt-(hit-vy)/g,0,dt);
+     Impact=true;
+     vy=-hit*bounce;
+     if(edge==bottom&&bounce<1&&Math.Abs(vy)<60*scale){
+      y=bottom;vy=0;
+     }else{
+      y=Clip(edge+(vy+.5*g*remaining)*remaining,top,bottom);
+      vy+=g*remaining;
+     }
+    }else{y=next;vy+=g*dt;}
    }
    bool grounded=y==bottom&&vy==0;
-   vx*=Math.Exp(-(grounded?4.2:.36)*dt);
-   if(Math.Abs(vx)<9*scale||left==right)vx=0;
+   if(grounded&&bounce<1){
+    vx*=Math.Exp(-4.2*dt);
+    if(bounce==0||Math.Abs(vx)<9*scale)vx=0;
+   }
    if(!grounded||vx!=0)rest=-1;
    else if(rest<0)rest=now;
   }

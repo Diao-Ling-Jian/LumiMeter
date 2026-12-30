@@ -1,10 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Diagnostics;
 using System.Linq;
-using System.Media;
-using System.Reflection;
 using System.Threading.Tasks;
 using System.Windows.Automation;
 
@@ -12,6 +9,7 @@ namespace LumiMeter {
 internal sealed class CompletionState {
  internal bool Busy;
  long idle=-1,last=-1;
+ internal void Reset(){Busy=false;idle=last=-1;}
  internal bool Observe(int state,long now){
   if(last>=0&&now-last>3000)idle=-1;
   last=now;
@@ -23,162 +21,243 @@ internal sealed class CompletionState {
  }
 }
 internal sealed class CompletionWatch:IDisposable {
+ sealed class Session {
+  internal int Number;
+  internal string Turn="";
+  internal bool Busy;
+  internal DateTime Started,Ended;
+  internal long Last;
+ }
+ internal sealed class Sample {
+  internal readonly IntPtr Handle;
+  internal readonly int Process,State;
+  internal readonly string Page;
+  internal Sample(IntPtr handle,int process,string page,int state){
+   Handle=handle;Process=process;Page=page;State=state;
+  }
+ }
+ sealed class Window {
+  internal readonly CompletionState State=new CompletionState();
+  internal int Number;
+  internal long Started,Last;
+  internal DateTime Began,Ready;
+  internal bool Reported;
+  internal void Clear(){
+   State.Reset();Reported=false;Began=Ready=DateTime.MinValue;
+  }
+ }
  readonly Stopwatch watch=Stopwatch.StartNew();
- readonly HashSet<IntPtr> busyWindows=new HashSet<IntPtr>();
+ readonly Dictionary<Tuple<IntPtr,int,string>,Window> windows=new Dictionary<Tuple<IntPtr,int,string>,Window>();
  readonly HashSet<IntPtr> tracked=new HashSet<IntPtr>();
  readonly HashSet<string> seen=new HashSet<string>();
- readonly Dictionary<string,string> running=new Dictionary<string,string>();
- readonly Dictionary<string,DateTime> ended=new Dictionary<string,DateTime>();
+ readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>();
  internal Action<int[]> HostsChanged;
  internal Action<TaskEntry> WindowEvent;
  readonly List<System.Windows.Forms.Timer> scheduled=new List<System.Windows.Forms.Timer>();
  readonly Action notify;
- internal bool HasWork{get{return state.Busy||running.Count>0;}}
- internal CompletionWatch(Action signal=null){notify=signal??Play;}
+ bool Logging{get{return sessions.Values.Any(x=>x.Busy);}}
+ internal bool HasWork{get{return Logging||windows.Values.Any(x=>x.State.Busy);}}
+ internal CompletionWatch(Action signal=null){notify=signal??delegate{};}
  void Schedule(DateTime stamp){
   var delay=new System.Windows.Forms.Timer{Interval=Remaining(stamp,DateTime.UtcNow)};
   scheduled.Add(delay);
   delay.Tick+=(s,e)=>{delay.Stop();scheduled.Remove(delay);delay.Dispose();notify();};
   delay.Start();
  }
- int epoch,volume=100;
- long next,nextScan,lastBusy,ignoreUntil,uiCooldown;
- internal int Volume{get{return volume;}set{if(volume!=value){volume=value;SetSound(selected);}}}
+ int epoch,serial;
+ long next,nextScan,ignoreUntil;
  bool pending;
- CompletionState state=new CompletionState();
- SoundPlayer player;
- byte[] selected;
- internal void SetSound(byte[] wave){
-  if(player!=null){player.Stop();player.Dispose();player=null;}
-  selected=wave;
- }
  internal void Reset(){
-  epoch++;tracked.Clear();busyWindows.Clear();running.Clear();ended.Clear();seen.Clear();state=new CompletionState();next=nextScan=ignoreUntil=uiCooldown=0;
+  epoch++;tracked.Clear();windows.Clear();sessions.Clear();seen.Clear();serial=0;next=nextScan=ignoreUntil=0;
   MutePending();
  }
  internal void MutePending(){
   foreach(var timer in scheduled)timer.Dispose();scheduled.Clear();
-  if(player!=null)player.Stop();
  }
  internal static int Remaining(DateTime stamp,DateTime now){
   return Math.Max(1,Math.Min(1000,(int)Math.Ceiling(1000-(now-stamp).TotalMilliseconds)));
  }
- internal bool Event(TaskEntry entry,bool enabled){
-  string turn=entry.Turn;
-  string key=entry.Session!=""?entry.Session:turn!=""?turn:"default";
-  string id=turn!=""?turn:key+":"+entry.Utc.Ticks;
-  long now=watch.ElapsedMilliseconds;
-  DateTime end;
-  if(seen.Contains(id)||(ended.TryGetValue(key,out end)&&entry.Utc<=end))return false;
-  string current;
-  bool active=running.TryGetValue(key,out current);
-  if(entry.Kind=="start"||entry.Kind=="active"){
-   if(!active||turn!="")running[key]=turn;
-   lastBusy=now;
-   return !active;
-  }
-  if(entry.Kind=="idle"&&(!active||current!=""))return false;
-  if(entry.Kind!="done"&&entry.Kind!="idle"&&entry.Kind!="cancel")return false;
-  if(active&&current!=""&&turn!=""&&turn!=current)return false;
-  if(!active&&ended.TryGetValue(key,out end)&&(entry.Utc-end).TotalSeconds<2&&entry.Session!=""&&turn=="")return false;
-  if(seen.Count>=1024)seen.Clear();
-  if(ended.Count>=512)ended.Clear();
-  seen.Add(id);ended[key]=entry.Utc;running.Remove(key);
-  epoch++;busyWindows.Clear();state=new CompletionState();
-  bool duplicate=!active&&now<uiCooldown;
-  ignoreUntil=now+1800;
-  if(enabled&&entry.Kind!="cancel"&&!duplicate&&DateTime.UtcNow-entry.Utc<=TimeSpan.FromSeconds(30))Schedule(entry.Utc);
-  return !duplicate;
+ static string Label(int number,string status){
+  return "窗口 "+number.ToString("D2",System.Globalization.CultureInfo.InvariantCulture)+" "+status;
  }
- internal void Poll(IntPtr active,Action<Action> post,bool enabled){
+ // Only reconcile a late log with an unambiguous button transition. Never
+ // apply a global duplicate cooldown to unrelated background completions.
+ Window LateMatch(TaskEntry entry,bool start,Session session){
+  if(windows.Count==0||Logging||entry.Kind=="cancel")return null;
+  Window found=null;
+  foreach(var window in windows.Values){
+   if(window.Number==0||(!window.Reported&&window.State.Busy)||(session!=null&&window.Number!=session.Number))continue;
+   var stamp=start?window.Began:window.Ready;
+   if(stamp==DateTime.MinValue||Math.Abs((entry.Utc-stamp).TotalMilliseconds)>1500)continue;
+   if(start&&!window.Reported&&entry.Utc>window.Ready)continue;
+   if(found!=null)return null;
+   found=window;
+  }
+  return found;
+ }
+ void Remember(string turn){
+  if(turn==""||seen.Contains(turn))return;
+  if(seen.Count>=1024)seen.Clear();
+  seen.Add(turn);
+ }
+ internal bool Event(TaskEntry entry,bool enabled){
+  bool start=entry.Kind=="start"||entry.Kind=="active";
+  if(!start&&entry.Kind!="done"&&entry.Kind!="idle"&&entry.Kind!="cancel")return false;
+  string turn=entry.Turn;
+  if(turn!=""&&seen.Contains(turn))return false;
+  string key=entry.Session!=""?"session:"+entry.Session:"turn:"+turn;
+  Session session;
+  sessions.TryGetValue(key,out session);
+  // A turn can be reported both by the desktop and by a session file.
+  if(turn!=""&&(session==null||!session.Busy)){
+   var byTurn=sessions.Values.FirstOrDefault(x=>x.Busy&&x.Turn==turn);
+   if(byTurn!=null)session=byTurn;
+  }
+  if(entry.Kind=="idle"&&(session==null||!session.Busy||session.Turn!=""))return false;
+  if(session!=null&&(entry.Utc<=session.Ended||entry.Utc<session.Started)){
+   if(start&&session.Busy&&session.Turn==""&&turn!=""&&entry.Utc>session.Ended&&
+      (session.Started-entry.Utc).TotalSeconds<3){session.Turn=turn;session.Started=entry.Utc;}
+   return false;
+  }
+  var match=LateMatch(entry,start,session);
+  if(session==null){
+   if(sessions.Count>=512){
+    var oldest=sessions.Where(p=>!p.Value.Busy).OrderBy(p=>p.Value.Last).FirstOrDefault();
+    if(oldest.Key!=null)sessions.Remove(oldest.Key);
+   }
+   sessions[key]=session=new Session{Number=match==null?++serial:match.Number};
+  }
+  long now=watch.ElapsedMilliseconds;
+  if(match!=null){
+   bool complete=!match.Reported;
+   if(complete)session.Ended=start?match.Ready:entry.Utc;
+   match.Clear();
+   if(complete){Remember(turn);session.Last=now;return false;}
+  }
+  if(start){
+   bool first=!session.Busy;
+   if(first||turn!=""){session.Turn=turn;session.Started=entry.Utc;}
+   session.Last=now;session.Busy=true;
+   entry.Text=Label(session.Number,"开始");
+   return first&&match==null;
+  }
+  if(session.Busy&&session.Turn!=""&&turn!=""&&turn!=session.Turn)return false;
+  if(!session.Busy&&(turn==""||session.Turn=="")&&(entry.Utc-session.Ended).TotalSeconds<2)return false;
+  Remember(turn);
+  if(session.Busy)Remember(session.Turn);
+  session.Last=now;session.Ended=entry.Utc;session.Busy=false;session.Turn=turn;
+  ignoreUntil=now+1800;
+  entry.Text=Label(session.Number,entry.Kind!="cancel"?"结束":entry.Text=="任务失败"?"失败":"中止");
+  if(enabled&&entry.Kind!="cancel"&&DateTime.UtcNow-entry.Utc<=TimeSpan.FromSeconds(30))Schedule(entry.Utc);
+  return true;
+ }
+ internal void Poll(IntPtr active,Action<Action> post,bool enabled,bool local){
   long now=watch.ElapsedMilliseconds;
   if(pending||now<next)return;
   next=now+350;
-  if(now-lastBusy>86400000)running.Clear();
-  if(now<ignoreUntil)return;
+  foreach(var session in sessions.Values)if(now-session.Last>86400000)session.Busy=false;
   bool scan=now>=nextScan;
   if(scan)nextScan=now+1800;
   var targets=new HashSet<IntPtr>(tracked);
   if(!scan&&active==IntPtr.Zero&&targets.Count==0)return;
   int ticket=epoch;pending=true;
   Task.Run(()=>{
-   var results=new Dictionary<IntPtr,int>();
+   var results=new Dictionary<IntPtr,Sample>();
    try{
     if(scan){targets.Clear();targets.UnionWith(Native.Hosts());}
     string ignored;
     if(active!=IntPtr.Zero&&!targets.Contains(active)&&Native.Match(active,out ignored))targets.Add(active);
     foreach(var h in targets){
      if(!Native.IsWindow(h)||!Native.Match(h,out ignored))continue;
-     try{results[h]=Read(h);}catch(Exception){results[h]=-1;}
+     int pid=Native.Pid(h);
+     try{results[h]=Read(h,pid);}catch(Exception){results[h]=new Sample(h,pid,"",-1);}
     }
    }finally{
     post(()=>{
      pending=false;
      if(epoch!=ticket)return;
      tracked.Clear();tracked.UnionWith(results.Keys);
-     if(scan&&HostsChanged!=null)HostsChanged(results.Keys.Select(Native.Pid).Distinct().ToArray());
-     // Switching pages can replace a stop button with a send button. An active
-     // session has its own completion signal and must not be ended by that change.
-     if(running.Count>0){state=new CompletionState();busyWindows.Clear();return;}
-     long stamp=watch.ElapsedMilliseconds;
-     busyWindows.RemoveWhere(h=>!results.ContainsKey(h));
-     foreach(var pair in results)if(pair.Value==1)busyWindows.Add(pair.Key);
-     if(busyWindows.Count==0){state=new CompletionState();return;}
-     int combined=results.Values.Contains(1)?1:busyWindows.All(h=>results[h]==0)?0:-1;
-     if(combined==1){
-      if(!state.Busy&&WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"start","窗口检测到任务开始"));
-      lastBusy=stamp;
-     }
-     if(state.Observe(combined,stamp)&&running.Count==0){
-      busyWindows.Clear();
-      uiCooldown=ignoreUntil=stamp+2200;
-      if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done","窗口已恢复就绪"));
-      if(enabled)notify();
-     }
+     if(scan&&HostsChanged!=null)HostsChanged(results.Values.Select(x=>x.Process).Distinct().ToArray());
+     ObserveWindows(results,watch.ElapsedMilliseconds,enabled,local);
     });
    }
   });
  }
- // Only inspect accessible button labels. Never read chat text or send input.
- static int Read(IntPtr h){
+ internal void ObserveWindows(Dictionary<IntPtr,Sample> results,long now,bool enabled,bool local){
+  // A different page cannot confirm readiness for the page that was busy.
+  // A disappearing window cancels its observation without reporting success.
+  bool covered=Logging||now<ignoreUntil;
+  foreach(var pair in windows.ToArray()){
+   Sample sample;
+   if(!results.TryGetValue(pair.Key.Item1,out sample)||sample.Process!=pair.Key.Item2||now-pair.Value.Last>86400000)
+    windows.Remove(pair.Key);
+   else if(covered&&!pair.Value.Reported&&pair.Value.State.Busy)pair.Value.Clear();
+   else if(sample.Page!=pair.Key.Item3&&pair.Value.State.Busy){
+    pair.Value.State.Observe(-1,now);pair.Value.Ready=DateTime.MinValue;
+   }
+  }
+  foreach(var sample in results.Values){
+   var key=Tuple.Create(sample.Handle,sample.Process,sample.Page);
+   Window window;
+   if(!windows.TryGetValue(key,out window)){
+    if(sample.State!=1||covered)continue;
+    windows[key]=window=new Window();
+   }
+   window.Last=now;
+   // Give local lifecycle events time to arrive before reporting the button fallback.
+   if(!window.Reported&&covered)continue;
+   if(sample.State==1&&!window.State.Busy){
+    window.Started=now;window.Began=DateTime.UtcNow;window.Ready=DateTime.MinValue;
+   }else if(window.State.Busy){
+    if(sample.State!=0)window.Ready=DateTime.MinValue;
+    else if(window.Ready==DateTime.MinValue)window.Ready=DateTime.UtcNow;
+   }
+   bool done=window.State.Observe(sample.State,now);
+   if(!window.Reported&&(window.State.Busy||done)&&(!local||now-window.Started>=900)){
+    if(window.Number==0)window.Number=++serial;
+    window.Reported=true;
+    if(WindowEvent!=null)WindowEvent(new TaskEntry(window.Began,"start",Label(window.Number,"开始")));
+   }
+   if(done&&window.Reported){
+    window.Reported=false;
+    if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done",Label(window.Number,"结束")));
+    if(enabled)notify();
+   }
+  }
+ }
+ // Only inspect button labels and opaque runtime IDs, never the chat, title or input text.
+ static Sample Read(IntPtr h,int pid){
   var root=AutomationElement.FromHandle(h);
-  if(root==null)return -1;
-  var buttons=root.FindAll(TreeScope.Descendants,new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button));
-  bool ready=false;
-  foreach(AutomationElement button in buttons){
+  if(root==null)return new Sample(h,pid,"",-1);
+  var filter=new OrCondition(
+   new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Button),
+   new PropertyCondition(AutomationElement.ControlTypeProperty,ControlType.Edit),
+   new PropertyCondition(SelectionItemPattern.IsSelectedProperty,true));
+  var request=new CacheRequest();
+  request.Add(AutomationElement.ControlTypeProperty);
+  AutomationElementCollection controls;
+  using(request.Activate())controls=root.FindAll(TreeScope.Descendants,filter);
+  int state=-1;
+  AutomationElement selected=null,edit=null;
+  foreach(AutomationElement button in controls){
+   var type=button.Cached.ControlType;
+   if(type==ControlType.Edit){edit=button;continue;}
+   if(type!=ControlType.Button){
+    if(type==ControlType.TabItem||type==ControlType.TreeItem||type==ControlType.ListItem)selected=button;
+    continue;
+   }
+   if(state==1)continue;
    var name=(button.Current.Name??"").Trim().ToLowerInvariant();
    if(name=="stop"||name=="停止"||name=="停止生成"||name=="停止响应"||name=="停止回答"||name=="停止工作"||
       name=="停止回复"||name=="停止运行"||name=="停止任务"||name=="stop generating"||name=="stop response"||
-      name=="stop streaming"||name=="stop turn"||name=="stop task"||name=="stop working"||name=="停止生成回复")return 1;
+      name=="stop streaming"||name=="stop turn"||name=="stop task"||name=="stop working"||name=="停止生成回复")state=1;
    if(name=="send"||name=="发送"||name=="发送提示"||name=="发送消息"||name=="send prompt"||name=="send message"||
       name=="开始语音模式"||name=="使用语音模式"||name=="start voice mode"||name=="use voice mode"||name=="语音模式"||
-      name=="voice mode"||name=="听写"||name=="dictate"||name=="开始听写"||name=="发送按钮")ready=true;
+      name=="voice mode"||name=="听写"||name=="dictate"||name=="开始听写"||name=="发送按钮")state=0;
   }
-  return ready?0:-1;
+  var page=selected??edit;
+  return new Sample(h,pid,page==null?"":String.Join(".",page.GetRuntimeId()),state);
  }
- internal static byte[] Scale(byte[] original,int percent){
-  var data=Tone.Normalize(original);
-  int end=44+BitConverter.ToInt32(data,40);
-  if(data[34]==8){
-   for(int i=44;i<end;i++)data[i]=(byte)(128+(data[i]-128)*percent/100);
-  }else for(int i=44;i<end;i+=2){
-   int sample=BitConverter.ToInt16(data,i)*percent/100;
-   data[i]=(byte)sample;data[i+1]=(byte)(sample>>8);
-  }
-  return data;
- }
- internal void Play(){
-  if(volume==0)return;
-  try{
-   if(player==null){
-    var data=selected;
-    if(data==null)using(var reader=new BinaryReader(Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav")))
-     data=reader.ReadBytes((int)reader.BaseStream.Length);
-    player=new SoundPlayer(new MemoryStream(Scale(data,volume),false));
-   }
-   player.Play();
-  }catch(Exception){SetSound(selected);}
- }
- public void Dispose(){Reset();if(player!=null){player.Dispose();player=null;}}
+ public void Dispose(){Reset();}
 }
 }

@@ -23,7 +23,7 @@ namespace LumiMeter {
 internal static class BuildInfo {
  // Always copy the prior release and edit only the copy.
  // See AGENTS.md for prerelease numbering.
- internal const string Version="1.5Pre-1",NumericVersion="1.5.0.1";
+ internal const string Version="1.5Pre-2",NumericVersion="1.5.0.2";
  internal const string Title="LumiMeter "+Version;
 }
 #if !STANDBY
@@ -61,8 +61,21 @@ public class Position {
 public partial class Settings {
  public int Mode=1,Period=2,Tab=0,Interval=20,Theme=0,Alert=20;
  public bool BackgroundOnly;
- public int SoundVolume=100;
- public bool CompletionSound=true,UseImportedSound=false;
+ public bool BuddyImpact=true;
+ public int ImpactLoss=54;
+ // Keep the original task keys in v2.json.
+ internal readonly SoundOptions TaskTone=new SoundOptions{Volume=100};
+ public int SoundVolume{get{return TaskTone.Volume;}set{TaskTone.Volume=value;}}
+ public bool CompletionSound{get{return TaskTone.Enabled;}set{TaskTone.Enabled=value;}}
+ public bool UseImportedSound{get{return TaskTone.Imported;}set{TaskTone.Imported=value;}}
+ public SoundOptions PressTone=new SoundOptions(),ImpactTone=new SoundOptions();
+ internal void CheckEffects(){
+  ImpactLoss=Position.Clamp(ImpactLoss,0,100);
+  SoundVolume=Position.Clamp(SoundVolume,0,100);
+  if(PressTone==null)PressTone=new SoundOptions();
+  if(ImpactTone==null)ImpactTone=new SoundOptions();
+  PressTone.Normalize(SoundVolume);ImpactTone.Normalize(SoundVolume);
+ }
  public bool Snap=true,Lock=false,Online=true,Local=true,ResetNotice=true;
  public string ChosenExe="",WatchFolder="";
  public bool WatchFiles=true;

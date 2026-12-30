@@ -61,7 +61,9 @@ partial class Meter {
  }
  void AcceptEvent(TaskEntry entry){
   if(!cfg.Local)return;
-  if(entry.Kind=="file"||completion.Event(entry,cfg.CompletionSound))AddTrace(entry);
+  if(entry.Kind!="file"&&!completion.Event(entry,cfg.CompletionSound))return;
+  // Do not retain raw session or turn identifiers in the display history.
+  AddTrace(new TaskEntry(entry.Utc,entry.Kind=="idle"?"done":entry.Kind,entry.Text));
  }
  void HostsChanged(int[] ids){
   if(!hosts.Update(ids))return;
@@ -78,7 +80,7 @@ partial class Meter {
    if(!desktopFeed.Connected)desktopFeed.Connect(DesktopEvents.Root);
    desktopFeed.Poll(false,Post,AcceptEvent);
   }
-  completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound);
+  completion.Poll(preview?IntPtr.Zero:host,Post,cfg.CompletionSound,cfg.Local);
  }
  internal void AddTrace(TaskEntry entry){
   if(entry.Kind=="file"&&trace.Exists(x=>x.Kind=="file"&&x.Text==entry.Text&&Math.Abs((entry.Utc-x.Utc).TotalMilliseconds)<700))return;
@@ -99,11 +101,13 @@ partial class Meter {
   for(int i=0;i<count;i++){
    int k=single>=0?single:i;
    float x=30+170*i,w=both?156:326;
-   double value=P(k);
+   double value=k==0&&Highlight=="monitor.missing"?-1:P(k);
    if(bars)Bar(g,x,83,w,7,value,!Fresh);
    else{
-    Caption(g,value<0?T("暂无读数"):Period(k)+T("额度"),x,59,w-61,ink,12,true);
-    Caption(g,Pct(value),x+w-60,59,60,ink,14,true,2);
+    string key=k==0?"monitor.0.":"monitor.1.";
+    if(value<0)DrawField(g,"monitor.missing",x,59,w-61,20,ink,0);
+    else DrawField(g,key+"name",x,59,w-61,20,ink,0,Period(k));
+    DrawField(g,key+"left",x+w-60,59,60,20,ink,2,Pct(value));
    }
   }
  }
@@ -112,27 +116,30 @@ partial class Meter {
   Desktop.Card(g,17,54,352,46,CardRadius,Glass,Color.FromArgb(30,ink));
   MonitorQuota(g,false);
   Desktop.Card(g,17,107,352,134,CardRadius,Glass,Color.FromArgb(30,ink));
-  Caption(g,T("任务与文件  ›"),30,113,128,ink,13,true);
+  DrawField(g,"monitor.title",30,113,128,20,ink,0);
   string source=Sample?T("示例"):!cfg.Local?T("窗口检测"):(feed!=null&&feed.Connected)||(desktopFeed!=null&&desktopFeed.Connected)?T("本地监听"):T("本地记录未连接");
   if(!Sample&&cfg.Local&&cfg.WatchFiles)source=workspace==null?T("请选择监控目录"):!workspace.Ready?T("正在索引目录"):workspace.Limited?T("目录 · 部分监听"):T("目录监听中");
   string status=traceOffset>0?T("回看 · ")+traceOffset:completion.HasWork?T("处理中"):source;
-  Caption(g,status,208,113,147,accent,11,false,2);
+  DrawField(g,"monitor.status",208,113,147,20,accent,2,status);
   Line(g,30,137,355,137,Color.FromArgb(95,rail));
-  if(trace.Count==0){
-   Caption(g,T("等待任务或文件操作"),40,162,306,hint,13,true,1);
-   Caption(g,cfg.Local?T("在「数据 → 文件监控」选择工作目录"):T("在「数据」中启用本地记录以显示更多动态"),26,186,334,hint,11,false,1);
+  if(trace.Count==0||Highlight=="monitor.wait"||Highlight=="monitor.folder"||Highlight=="monitor.local"){
+   DrawField(g,"monitor.wait",40,162,306,20,hint,1);
+   bool folder=Highlight=="monitor.folder"||cfg.Local&&Highlight!="monitor.local";
+   DrawField(g,folder?"monitor.folder":"monitor.local",26,186,334,20,hint,1);
    return;
   }
   int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);
   for(int i=first;i<end;i++){
    var entry=trace[i];float y=143+23*(i-first);
    Color marker=entry.Kind=="folder"?warn:entry.Kind=="file"?secondary:entry.Kind=="cancel"?warn:entry.Kind=="done"?Hex(0x29b78b):accent;
-   Caption(g,entry.Utc.ToLocalTime().ToString("HH:mm:ss"),30,y,55,hint,10);
+   DrawField(g,"monitor.time",30,y,55,20,hint,0,entry.Utc.ToLocalTime().ToString("HH:mm:ss"));
    Dot(g,92,y+10,2.7f,marker);
    string text=TraceLabel(entry.Text);
    if(text.Length>34)text=text.Substring(0,33)+"…";
-   Caption(g,text,103,y,249,ink,12,entry.Kind=="done");
+   DrawField(g,entry.Kind=="done"?"monitor.done":"monitor.event",103,y,249,20,ink,0,text);
   }
+  // All sample timestamps use one style. Make both rows clickable in the editor.
+  if(regions!=null)regions["monitor.time"]=new RectangleF(30,143,55,23*(end-first)-3);
   if(trace.Count>RowsVisible){
    float size=Math.Max(9,90f*RowsVisible/trace.Count);
    Box(g,360,144+(90-size)*(first/(float)(trace.Count-RowsVisible)),2,size,1,Color.FromArgb(120,hint));

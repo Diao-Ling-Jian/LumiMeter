@@ -177,7 +177,6 @@ partial class Meter {
  protected override void Dispose(bool disposing){
   if(disposing){
    Stop();ClearStar();ReleaseLayer();
-   if(voice!=null){voice.Dispose();voice=null;}
   }
   base.Dispose(disposing);
  }

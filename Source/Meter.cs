@@ -11,7 +11,8 @@ using System.Collections.Generic;
 namespace LumiMeter {
 partial class Meter:Form {
  readonly Settings cfg;
- readonly CompletionWatch completion=new CompletionWatch();
+ readonly CompletionWatch completion;
+ readonly SoundClip taskAudio,pressAudio,impactAudio;
  readonly Timer tick=new Timer();
  readonly ContextMenuStrip menu=new ContextMenuStrip(),quick=new ContextMenuStrip();
  readonly NotifyIcon tray=new NotifyIcon();
@@ -71,7 +72,12 @@ partial class Meter:Form {
  protected override bool ShowWithoutActivation {get{return true;}}
  protected override CreateParams CreateParams {get{var cp=base.CreateParams;cp.ExStyle|=0x08000080;return cp;}}
  internal Meter(Settings settings){
-  cfg=settings;cfg.EnsureStyles();cfg.SoundVolume=Math.Max(0,Math.Min(100,cfg.SoundVolume));completion.Volume=cfg.SoundVolume;AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
+  cfg=settings;cfg.EnsureStyles();cfg.CheckEffects();
+  taskAudio=new SoundClip("任务提示","completion.wav",cfg.TaskTone,()=>Tone.Resource("levelup.wav"));
+  pressAudio=new SoundClip("龙娘按压","press.wav",cfg.PressTone,()=>Tone.Resource("Lumi.wav"));
+  impactAudio=new SoundClip("龙娘冲击","impact.wav",cfg.ImpactTone,Tone.Impact);
+  completion=new CompletionWatch(PlayTask);
+  AutoScaleMode=AutoScaleMode.None;FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;
   TopMost=true;DoubleBuffered=true;Text=BuildInfo.Title;tray.Text=BuildInfo.Title;Font=new Font("Microsoft YaHei UI",9f);
   pipe=new AccountPipe(Post,Success,a=>{activity=a;activityFailure="";nextUsage=DateTime.UtcNow.AddMinutes(10);InvalidateContent();},
    Error,s=>{activityFailure=s;nextUsage=DateTime.UtcNow.AddMinutes(3);InvalidateContent();});
@@ -115,9 +121,10 @@ partial class Meter:Form {
  internal void Start(bool first,bool silent){
   var unused=Handle;
   tray.Icon=MakeIcon();tray.Visible=true;
-  if(cfg.UseImportedSound){
-   try{completion.SetSound(Tone.Read(Tone.PathName));}
-   catch(Exception){cfg.UseImportedSound=false;Save();Notice(T("提示音"),T("无法加载已导入的声音，已恢复默认。"));}
+  foreach(var sound in new[]{taskAudio,pressAudio,impactAudio}){
+   if(!sound.Options.Imported)continue;
+   try{sound.Select(Tone.Read(sound.PathName));}
+   catch(Exception){sound.Select(null);Save();Notice(T(sound.Name),T("无法加载已导入的声音，已恢复默认。"));}
   }
   if(!first&&!silent&&StartupLink.Enabled&&!StartupLink.Set(true,StartupLink.PathName))Notice(T("登录待命"),T("请关闭后重新勾选登录待命以更新快捷方式。"));
   if(first&&!silent){
@@ -133,6 +140,7 @@ partial class Meter:Form {
   if(finished)return;
   finished=true;DockBuddy();taskTimer.Dispose();StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
   if(tray.Icon!=null)tray.Icon.Dispose();
+  taskAudio.Dispose();pressAudio.Dispose();impactAudio.Dispose();
   tray.Dispose();tick.Dispose();quick.Dispose();menu.Dispose();
  }
  void Notice(string title,string body){
@@ -214,7 +222,9 @@ partial class Meter:Form {
   if(focusEnd!=DateTime.MinValue&&now>=focusEnd)FinishFocus();
   pipe.CheckTimeout();
   if(modal||down.HasValue)return;
-  bool active=Follow();
+  // NotifyIcon temporarily owns the foreground. Showing a previously hidden
+  // topmost form here dismisses the shell menu on the first right click.
+  bool active=menu.Visible?Visible:Follow();
   tick.Interval=active||bindTime!=DateTime.MinValue?200:850;
   if(!active){
    if(Visible)Hide();
@@ -249,7 +259,7 @@ partial class Meter:Form {
   Screen screen=Screen.AllScreens.FirstOrDefault(s=>s.DeviceName==anchor.ScreenId)??Screen.PrimaryScreen;
   if(!preview){
    if(h==IntPtr.Zero){lastSeen=IntPtr.Zero;return false;}
-   if((h==Handle||menu.Visible||quick.Visible)&&host!=IntPtr.Zero&&Native.IsWindow(host))h=host;
+   if((h==Handle||quick.Visible)&&host!=IntPtr.Zero&&Native.IsWindow(host))h=host;
    if(h!=lastSeen){
     lastSeen=h;string exe=null;
     hostOk=bound==IntPtr.Zero?Native.Match(h,out exe):bound==h;

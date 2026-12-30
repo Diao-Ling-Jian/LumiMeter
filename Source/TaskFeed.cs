@@ -14,7 +14,7 @@ internal sealed class TaskEntry {
  internal DateTime Utc;
  internal string Kind,Text,Turn,Session="";
  internal TaskEntry(DateTime utc,string kind,string text,string turn=""){
-  Utc=utc;Kind=kind;Text=text;Turn=turn;
+  Utc=utc;Kind=kind;Text=text;Turn=turn==null||turn=="null"||turn=="undefined"?"":turn;
  }
  // Only lifecycle and file metadata reach the panel.
  internal static List<TaskEntry> Parse(string line,DateTime since,bool show){

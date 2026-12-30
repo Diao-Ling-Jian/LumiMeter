@@ -20,7 +20,7 @@ sealed partial class Designer {
    add.Height=U(29);
   }
   preview.Height=U(active?198:286);
-  heading.Top=U(active?259:346);heading.Width=U(active?380:436);
+  detail.Top=U(active?259:344);detail.Width=U(active?380:514);
   reset.Top=U(active?258:342);
   pattern.Visible=tokens.Visible=!active;
   cards.Visible=add.Visible=active;

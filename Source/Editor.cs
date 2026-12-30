@@ -38,8 +38,14 @@ class Proof:Panel {
 sealed partial class Designer:Form {
  internal Settings Work;
  internal Meter Example;
- readonly ComboBox group=new ComboBox(),family=new ComboBox();
+ readonly ComboBox group=new ComboBox(),family=new ComboBox(),detail=new ComboBox();
  readonly ListBox fields=new ListBox();
+ sealed class Section {
+  internal string Name;
+  internal Field[] Items;
+  public override string ToString(){return Name;}
+ }
+ Section SelectedSection{get{return fields.SelectedItem as Section;}}
  readonly Proof preview=new Proof();
  internal TextBox pattern=new TextBox();
  internal NumericUpDown size=new NumericUpDown();
@@ -88,6 +94,9 @@ sealed partial class Designer:Form {
  internal Designer(Settings source){
   Work=new Settings{Mode=1,NormalPeriod=1,Theme=source.Theme,AnimationFps=source.AnimationFps,Interval=source.Interval,English=source.English,EnglishTexts=source.EnglishTexts.ToDictionary(p=>p.Key,p=>p.Value.Copy()),Texts=source.Texts.ToDictionary(p=>p.Key,p=>p.Value.Copy())};
   Example=Meter.Example(Work);
+  var now=DateTime.Today.AddHours(10).AddMinutes(18).ToUniversalTime();
+  Example.AddTrace(new TaskEntry(now,"start","窗口 01 开始"));
+  Example.AddTrace(new TaskEntry(now.AddSeconds(23),"done","窗口 01 结束"));
   bool dark=Example.IsDark;
   Desktop.TitleBar(this,dark);
   paper=dark?Color.FromArgb(33,33,33):Color.White;
@@ -114,13 +123,21 @@ sealed partial class Designer:Form {
   fields.BorderStyle=BorderStyle.None;fields.DrawMode=DrawMode.OwnerDrawFixed;fields.ItemHeight=U(34);fields.IntegralHeight=false;
   fields.DrawItem+=DrawList;
   Put(fields,22,103,211,392);
-  fields.SelectedIndexChanged+=(o,e)=>{var f=fields.SelectedItem as Field;if(f!=null)Display(f);};
+  fields.SelectedIndexChanged+=(o,e)=>PopulateDetail();
   Caption("绿点表示已修改",22,511,212,23,12);
   Put(preview,264,52,620,286);preview.BackColor=sidebar;Desktop.Curve(preview,U(16));preview.Paint+=PreviewPaint;
   preview.MouseClick+=(o,e)=>{if(e.Button!=MouseButtons.Left)return;string key=FindField(e.Location);if(key!=null)SelectField(key);};
   preview.MouseMove+=(o,e)=>preview.Cursor=FindField(e.Location)==null?Cursors.Default:Cursors.Hand;
   heading.Font=F(14,true);heading.TextAlign=ContentAlignment.MiddleLeft;Put(heading,264,346,436,29);
-  reset=ActionButton("还原此项",788,342,96,()=>{Work.ActiveTexts.Remove(current.Id);Display(current);fields.Invalidate();});
+  detail.DropDownStyle=ComboBoxStyle.DropDownList;detail.MaxDropDownItems=12;
+  detail.DrawMode=DrawMode.OwnerDrawFixed;detail.ItemHeight=U(21);
+  detail.DrawItem+=DrawList;
+  Put(detail,264,344,514,29);
+  detail.SelectedIndexChanged+=(o,e)=>{
+   var part=SelectedSection;
+   if(part!=null&&detail.SelectedIndex>=0&&detail.SelectedIndex<part.Items.Length)Display(part.Items[detail.SelectedIndex]);
+  };
+  reset=ActionButton("还原此项",788,342,96,()=>{Work.ActiveTexts.Remove(current.Id);Display(current);RefreshFields();});
   reset.Height=U(29);
   Put(pattern,264,379,620,30);pattern.Font=F(14);pattern.MaxLength=480;pattern.TextChanged+=(o,e)=>Change();
   Put(tokens,264,409,620,30);
@@ -140,7 +157,7 @@ sealed partial class Designer:Form {
   ActionButton("语言",129,555,104,Language);
   ActionButton("全部还原",22,555,99,()=>{
    if(MessageBox.Show(this,T("还原所有浮窗文字及样式？取消保存仍能撤销。"),T("还原默认值"),MessageBoxButtons.OKCancel,MessageBoxIcon.Question)!=DialogResult.OK)return;
-   Work.ActiveTexts.Clear();Display(current);fields.Invalidate();
+   Work.ActiveTexts.Clear();Display(current);RefreshFields();
   });
   ActionButton("样式应用到本组",264,555,145,()=>CopyStyle(false));
   ActionButton("样式应用到全部",418,555,145,()=>CopyStyle(true));
@@ -156,36 +173,61 @@ sealed partial class Designer:Form {
   pulse=new FramePump(this,Work.AnimationFps);
   pulse.Tick+=(o,e)=>{if(Visible&&!closed)preview.Refresh();};
   VisibleChanged+=(o,e)=>SyncPulse();
-  SelectField(source.Mode==2?new[]{"d0.left","r0.left","hist"}[source.Tab]:source.Mode==1?new[]{"n.left","small0.left","mini.title"}[source.NormalView]:"n.left");
+  SelectField(source.Mode==3?"monitor.title":source.Mode==2?new[]{"d0.left","r0.left","hist"}[source.Tab]:source.Mode==1?new[]{"n.left","small0.left","mini.title"}[source.NormalView]:"n.left");
  }
  protected override void OnPaint(PaintEventArgs e){
   base.OnPaint(e);using(var b=new SolidBrush(sidebar))e.Graphics.FillRectangle(b,0,0,U(247),U(542));using(var pen=new Pen(line)){e.Graphics.DrawLine(pen,U(247),0,U(247),U(542));e.Graphics.DrawLine(pen,0,U(542),ClientSize.Width,U(542));}
  }
  void DrawList(object sender,DrawItemEventArgs e){
-  if(e.Index<0||e.Index>=fields.Items.Count)return;
-  var f=(Field)fields.Items[e.Index];
+  bool left=sender==fields;
+  if(e.Index<0||e.Index>=(left?fields.Items.Count:detail.Items.Count))return;
+  var section=left?(Section)fields.Items[e.Index]:SelectedSection;
+  if(section==null||(!left&&e.Index>=section.Items.Length))return;
+  bool modified=left?section.Items.Any(f=>Work.ActiveTexts.ContainsKey(f.Id)):Work.ActiveTexts.ContainsKey(section.Items[e.Index].Id);
+  string label=left?section.Name:(string)detail.Items[e.Index];
   bool selected=(e.State&DrawItemState.Selected)!=0;
-  using(var b=new SolidBrush(sidebar))e.Graphics.FillRectangle(b,e.Bounds);
+  using(var b=new SolidBrush(left?sidebar:paper))e.Graphics.FillRectangle(b,e.Bounds);
   if(selected)Desktop.Card(e.Graphics,e.Bounds.X+1,e.Bounds.Y+1,e.Bounds.Width-2,e.Bounds.Height-2,U(10),selectedFill,selectedFill);
   var r=e.Bounds;r.Inflate(-U(10),0);
-  TextRenderer.DrawText(e.Graphics,f.Label(Work.English),fields.Font,r,selected?blue:navy,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
-  if(Work.ActiveTexts.ContainsKey(f.Id))using(var brush=new SolidBrush(brand))e.Graphics.FillEllipse(brush,r.Right-U(7),r.Top+r.Height/2-U(3),U(6),U(6));
+  if(modified){
+   using(var brush=new SolidBrush(brand))e.Graphics.FillEllipse(brush,r.Right-U(7),r.Top+r.Height/2-U(3),U(6),U(6));
+   r.Width-=U(13);
+  }
+  TextRenderer.DrawText(e.Graphics,label,e.Font,r,selected?blue:navy,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.EndEllipsis);
  }
+ void RefreshFields(){fields.Invalidate();detail.Invalidate();preview.Invalidate();}
  void Populate(){
   if(group.SelectedIndex<0)return;
   fields.BeginUpdate();fields.Items.Clear();
-  foreach(var field in Words.All.Where(f=>f.Category==categories[group.SelectedIndex]))fields.Items.Add(field);
+  var items=Words.All.Where(f=>f.Category==categories[group.SelectedIndex]);
+  foreach(var part in items.GroupBy(f=>f.Section==""?f.Id:f.Section)){
+   var first=part.First();
+   fields.Items.Add(new Section{Name=first.Section==""?first.Label(Work.English):T(first.Section),Items=part.ToArray()});
+  }
   fields.EndUpdate();if(fields.Items.Count>0)fields.SelectedIndex=0;
  }
+ void PopulateDetail(){
+  var part=SelectedSection;
+  if(part==null)return;
+  bool grouped=part.Items[0].Section!="";
+  heading.Visible=!grouped;
+  detail.Visible=grouped;
+  if(!grouped){Display(part.Items[0]);return;}
+  detail.BeginUpdate();detail.Items.Clear();
+  foreach(var field in part.Items)detail.Items.Add(field.Label(Work.English,true));
+  detail.EndUpdate();detail.SelectedIndex=0;
+ }
  internal void SelectField(string id){
-  var f=Words.Index[id];group.SelectedItem=T(f.Category);fields.SelectedItem=f;
+  var f=Words.Index[id];group.SelectedItem=T(f.Category);
+  fields.SelectedItem=fields.Items.Cast<Section>().First(s=>s.Items.Contains(f));
+  if(f.Section!="")detail.SelectedIndex=Array.IndexOf(SelectedSection.Items,f);
  }
  internal void CopyStyle(bool all){
   var t=Work.Get(current.Id);
-  foreach(var f in Words.All.Where(x=>all||x.Category==current.Category)){
+  foreach(var f in Words.All.Where(x=>all||x.Category==current.Category&&x.Section==current.Section)){
    var a=t.Copy();a.Pattern=Work.Get(f.Id).Pattern;Work.ActiveTexts[f.Id]=a;
   }
-  fields.Invalidate();preview.Invalidate();
+  RefreshFields();
  }
  void Display(Field f){
   loading=true;current=f;var s=Work.Get(f.Id);
@@ -207,21 +249,22 @@ sealed partial class Designer:Form {
   string id=f.Id;
   
   extraPage=id.StartsWith("info.")?"info":id.StartsWith("manual.")?"manual":id.StartsWith("alert.")?"alert":"";
-  Work.Mode=f.Group.StartsWith("正常")?1:2;
+  bool keepMonitor=Work.Mode==3&&(f.Section=="标题"||f.Section=="状态栏"&&id!="syncday");
+  Work.Mode=f.Category=="正常"?1:f.Section=="监控"||keepMonitor?3:2;
   Work.NormalView=id.StartsWith("small")?1:id.StartsWith("mini.")?2:0;
-  if(f.Group.Contains("足迹")||id=="syncday")Work.Tab=2;
-  else if(f.Group.Contains("列表"))Work.Tab=1;
+  if(f.Section=="足迹"||id=="syncday")Work.Tab=2;
+  else if(f.Section=="列表")Work.Tab=1;
   else Work.Tab=0;
   Example.Highlight=id;
   Example.regions.Clear();Example.LayoutCard();
   loading=false;SyncPulse();preview.Invalidate();
  }
- void SyncPulse(){if(!closed)pulse.Enabled=Visible&&extraPage==""&&(Work.Mode==2||Work.Theme==3&&Work.NormalView!=2);}
+ void SyncPulse(){if(!closed)pulse.Enabled=Visible&&extraPage==""&&(Work.Mode>=2||Work.Theme==3&&Work.NormalView!=2);}
  void Change(){
   if(loading||current==null||family.SelectedItem==null)return;
   Work.ActiveTexts[current.Id]=new Letter{Family=(string)family.SelectedItem,Pattern=pattern.Text,Size=(float)size.Value,
    Bold=bold.Checked,Under=under.Checked,Strike=strike.Checked};
-  fields.Invalidate();preview.Invalidate();
+  RefreshFields();
  }
  string FindField(Point pt){
   if(Example.scale<=0)return null;

@@ -1,11 +1,45 @@
 using System;
 using System.IO;
-using System.Text;
+using System.Media;
 using System.Windows.Forms;
 
 namespace LumiMeter {
 internal static class Tone {
- internal static string PathName {get{return Path.Combine(Settings.Folder,"completion.wav");}}
+ internal static byte[] Scale(byte[] original,int percent){
+  var data=Normalize(original);
+  int end=44+BitConverter.ToInt32(data,40);
+  if(data[34]==8){
+   for(int i=44;i<end;i++)data[i]=(byte)(128+(data[i]-128)*percent/100);
+  }else for(int i=44;i<end;i+=2){
+   int sample=BitConverter.ToInt16(data,i)*percent/100;
+   data[i]=(byte)sample;data[i+1]=(byte)(sample>>8);
+  }
+  return data;
+ }
+ internal static byte[] Resource(string name){
+  using(var reader=new BinaryReader(typeof(Tone).Assembly.GetManifestResourceStream(name)))
+   return reader.ReadBytes((int)reader.BaseStream.Length);
+ }
+ static void PcmHeader(BinaryWriter w,int count,int hz,ushort channels,ushort bits){
+  int frame=channels*bits/8;
+  w.Write(0x46464952);w.Write(36+count+(count&1));w.Write(0x45564157);w.Write(0x20746d66);w.Write(16);
+  w.Write((ushort)1);w.Write(channels);w.Write(hz);w.Write(hz*frame);w.Write((ushort)frame);w.Write(bits);
+  w.Write(0x61746164);w.Write(count);
+ }
+ // Short damped impact, generated once on first use. No output device or file needed.
+ internal static byte[] Impact(){
+  const int rate=22050,count=rate/8;
+  using(var stream=new MemoryStream())
+  using(var w=new BinaryWriter(stream)){
+   PcmHeader(w,count*2,rate,1,16);
+   for(int i=0;i<count;i++){
+    double t=(double)i/rate;
+    double pulse=Math.Sin(2*Math.PI*(170*t+3.1*(1-Math.Exp(-85*t))));
+    w.Write((short)(17500*pulse*Math.Exp(-56*t)*(1-Math.Exp(-2200*t))));
+   }
+   return stream.ToArray();
+  }
+ }
  const int MaxBytes=8*1024*1024;
  internal static byte[] Read(string path){
   using(var file=File.OpenRead(path)){
@@ -35,11 +69,10 @@ internal static class Tone {
    if((channels!=1&&channels!=2)||(bits!=8&&bits!=16)||hz<8000||hz>96000||count<=0)throw new InvalidDataException();
    int frame=channels*bits/8;
    if(count%frame!=0||count>hz*frame*15)throw new InvalidDataException();
-   using(var result=new MemoryStream())
+   using(var result=new MemoryStream(44+count+(count&1)))
    using(var w=new BinaryWriter(result)){
-    w.Write(0x46464952);w.Write(36+count+(count&1));w.Write(0x45564157);w.Write(0x20746d66);w.Write(16);
-    w.Write((ushort)1);w.Write(channels);w.Write(hz);w.Write(hz*frame);w.Write((ushort)frame);w.Write(bits);
-    w.Write(0x61746164);w.Write(count);w.Write(b,start,count);if((count&1)!=0)w.Write((byte)0);
+    PcmHeader(w,count,hz,channels,bits);
+    w.Write(b,start,count);if((count&1)!=0)w.Write((byte)0);
     return result.ToArray();
    }
   }
@@ -53,26 +86,89 @@ internal static class Tone {
   }finally{if(File.Exists(temp))File.Delete(temp);}
  }
 }
-partial class Meter {
- void SelectSound(bool imported){
-  try{
-   var bytes=imported?Tone.Read(Tone.PathName):null;
-   completion.SetSound(bytes);cfg.UseImportedSound=imported;Save();
-  }catch(Exception){MessageBox.Show(T("无法读取已有提示音，请重新导入。"),T("提示音"));}
+public sealed class SoundOptions {
+ public bool Enabled=true,Imported;
+ public int Volume=-1;
+ internal void Normalize(int previous){
+  Volume=Volume==-1?previous:Position.Clamp(Volume,0,100);
  }
- void ImportSound(){
+}
+
+internal sealed class SoundClip:IDisposable {
+ internal readonly string Name,PathName;
+ internal readonly SoundOptions Options;
+ readonly Func<byte[]> builtin;
+ byte[] selected;
+ SoundPlayer player;
+ int level=-1;
+ double duration;
+ internal SoundClip(string name,string file,SoundOptions options,Func<byte[]> source){
+  Name=name;PathName=Path.Combine(Settings.Folder,file);Options=options;builtin=source;
+ }
+ internal void Select(byte[] wave){
+  Dispose();selected=wave;Options.Imported=wave!=null;
+ }
+ internal double Play(bool silent,bool audition=false){
+  if((!Options.Enabled&&!audition)||Options.Volume==0)return 0;
+  try{
+   if(player==null||level!=Options.Volume){
+    Dispose();
+    var pcm=Tone.Scale(selected??builtin(),Options.Volume);
+    duration=BitConverter.ToInt32(pcm,40)/(double)BitConverter.ToInt32(pcm,28);
+    player=new SoundPlayer(new MemoryStream(pcm,false));
+    level=Options.Volume;
+   }
+   if(!silent)player.Play();
+   return duration;
+  }catch(Exception){Dispose();return 0;}
+ }
+ internal void Stop(){
+  if(player!=null)player.Stop();
+ }
+ public void Dispose(){
+  if(player!=null){player.Dispose();player=null;}
+ }
+}
+
+partial class Meter {
+ // PlaySound has a single voice per process. Give task notifications priority.
+ double priorityUntil;
+ SoundClip playing;
+ void PlaySound(SoundClip clip,bool audition=false){
+  bool priority=clip==taskAudio||audition;
+  if(!priority&&clock.Elapsed.TotalSeconds<priorityUntil)return;
+  double seconds=clip.Play(Sample,audition);
+  if(seconds<=0)return;
+  playing=clip;
+  priorityUntil=priority?clock.Elapsed.TotalSeconds+seconds:0;
+ }
+ void StopSound(SoundClip clip){
+  if(playing!=clip)return;
+  playing=null;priorityUntil=0;
+  if(!Sample)clip.Stop();
+ }
+ void PlayTask(){PlaySound(taskAudio);}
+ void PlayPress(){PlaySound(pressAudio);}
+ void PlayImpact(){PlaySound(impactAudio);}
+ void SelectSound(SoundClip clip,bool imported){
+  try{
+   var data=imported?Tone.Read(clip.PathName):null;
+   StopSound(clip);clip.Select(data);Save();
+  }catch(Exception){MessageBox.Show(T("无法读取已有声音，请重新导入。"),T(clip.Name));}
+ }
+ void ImportSound(SoundClip clip){
   modal=true;
   try{
-   using(var picker=new OpenFileDialog{Title=T("导入提示音 · PCM WAV，最长15秒"),Filter=T("PCM 音频 (*.wav)|*.wav"),RestoreDirectory=true}){
+   using(var picker=new OpenFileDialog{Title=T(clip.Name)+" · "+T("导入声音 · PCM WAV，最长15秒"),Filter=T("PCM 音频 (*.wav)|*.wav"),RestoreDirectory=true}){
     if(picker.ShowDialog()!=DialogResult.OK)return;
     var data=Tone.Read(picker.FileName);
-    Tone.Store(Tone.PathName,data);
-    completion.SetSound(data);cfg.UseImportedSound=true;Save();
-    Notice(T("已选用导入的提示音"),cfg.CompletionSound?T("将在工作完成后播放。"):T("提示音当前已关闭，可在「提示 → 提示音」中启用。"));
+    Tone.Store(clip.PathName,data);
+    StopSound(clip);clip.Select(data);Save();
+    Notice(T(clip.Name),clip.Options.Enabled?T("已选用导入的声音"):T("已导入，当前声音仍为关闭状态。"));
    }
   }catch(InvalidDataException){
-   MessageBox.Show(T("请选择15秒以内、8 MB 以下的 PCM WAV 文件，支持8或16位、单声道或双声道，采样率8–96 kHz。"),T("无法导入提示音"));
-  }catch(Exception){MessageBox.Show(T("请检查文件是否可读取，以及本地设置目录是否可写。"),T("无法导入提示音"));}
+   MessageBox.Show(T("请选择15秒以内、8 MB 以下的 PCM WAV 文件，支持8或16位、单声道或双声道，采样率8–96 kHz。"),T("无法导入声音"));
+  }catch(Exception){MessageBox.Show(T("请检查文件是否可读取，以及本地设置目录是否可写。"),T("无法导入声音"));}
   finally{modal=false;}
  }
 }

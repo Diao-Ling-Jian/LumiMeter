@@ -48,6 +48,6 @@ try {
     $stagePath = (Resolve-Path -LiteralPath $staging).Path
     if ((Split-Path -Parent $stagePath) -ne "$PSScriptRoot\build" -or
         (Split-Path -Parent ([IO.Path]::GetFullPath($dest))) -ne "$PSScriptRoot\releases") { throw 'Invalid staging path.' }
-    Move-Item -LiteralPath $stagePath -Destination $dest
+    [IO.Directory]::Move($stagePath,$dest)
     Write-Output $dest
 } finally { Pop-Location }

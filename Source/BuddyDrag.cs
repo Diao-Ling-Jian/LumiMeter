@@ -3,18 +3,45 @@ using System.Drawing;
 using System.Windows.Forms;
 
 namespace LumiMeter {
+// Resolve the destination every frame in case the attached panel moves.
+sealed class BuddyReturn {
+ readonly Point from;
+ readonly double start,duration;
+ internal BuddyReturn(Point at,Point home,int side,double now){
+  from=at;start=now;
+  double dx=at.X-home.X,dy=at.Y-home.Y;
+  duration=.20+Math.Min(.26,.012*Math.Sqrt(dx*dx+dy*dy)/side);
+ }
+ internal bool Tick(double now,Point home,out Point next){
+  double t=Math.Max(0,(now-start)/duration);
+  if(t>=1){next=home;return false;}
+  double ease=t*t*(3-2*t);
+  next=new Point(from.X+(int)Math.Round((home.X-from.X)*ease),from.Y+(int)Math.Round((home.Y-from.Y)*ease));
+  return true;
+ }
+}
 partial class Meter {
  BuddyWindow sprite;
  BuddyMotion flight;
+ BuddyReturn magnet;
+ bool leftHome;
  Point grab,previousPointer;
- double previousTime,throwX,throwY;
+ double previousTime,throwX,throwY,nextImpact;
  IntPtr flightHost;
  Rectangle flightDesk;
+ Point BuddyHome{get{return PointToScreen(new Point(Pixels(Portrait.X),Pixels(Portrait.Y)));}}
+ double HomeDistance(Point at){
+  Point home=BuddyHome;
+  double dx=at.X-home.X,dy=at.Y-home.Y;
+  return Math.Sqrt(dx*dx+dy*dy)/scale;
+ }
  void GrabBuddy(Point point,Point offset){
-  flight=null;grab=offset;previousPointer=point;
+  flight=null;magnet=null;grab=offset;previousPointer=point;
+  leftHome=sprite!=null&&HomeDistance(sprite.Location)>=34;
   previousTime=clock.Elapsed.TotalSeconds;throwX=throwY=0;
  }
  void DragBuddy(Point point){
+  if(!cfg.BuddyImpact)return;
   int dx=point.X-previousPointer.X,dy=point.Y-previousPointer.Y;
   if(dx==0&&dy==0)return;
   if(sprite==null&&Math.Abs(dx)+Math.Abs(dy)<Pixels(5))return;
@@ -25,12 +52,16 @@ partial class Meter {
   throwY=weight*throwY+(1-weight)*dy/Math.Min(dt,.075);
   previousPointer=point;previousTime=now;
   var at=new Point(point.X-grab.X,point.Y-grab.Y);
+  // Arm only after leaving the portrait so the initial drag can escape.
+  double distance=HomeDistance(at);
+  if(distance>=34)leftHome=true;
+  if(sprite!=null&&leftHome&&distance<=24){ReturnBuddy();return;}
   if(sprite!=null){sprite.Location=at;return;}
   var window=new BuddyWindow();
   window.MouseDown+=(s,e)=>{
-   if(e.Button!=MouseButtons.Left||modal)return;
+   if(e.Button!=MouseButtons.Left||modal||!cfg.BuddyImpact)return;
    GrabBuddy(window.PointToScreen(e.Location),e.Location);
-   buddyDown=true;window.Capture=true;
+   buddyDown=true;window.Capture=true;PlayPress();
   };
   window.MouseMove+=(s,e)=>{if(buddyDown)DragBuddy(window.PointToScreen(e.Location));};
   window.MouseUp+=(s,e)=>{if(buddyDown&&e.Button==MouseButtons.Left)ThrowBuddy(window.PointToScreen(e.Location));};
@@ -61,7 +92,8 @@ partial class Meter {
  void ThrowBuddy(Point point){
   DragBuddy(point);
   ReleaseBuddy();
-  if(sprite==null)return;
+  if(sprite==null||magnet!=null)return;
+  if(!cfg.BuddyImpact||HomeDistance(sprite.Location)<=24){ReturnBuddy();return;}
   sprite.Capture=false;
   flightDesk=Screen.FromPoint(point).WorkingArea;
   flightHost=BuddyHost(point);
@@ -71,15 +103,28 @@ partial class Meter {
   flight=new BuddyMotion(sprite.Location,sprite.Width,frame.Contains(point),throwX*fade,throwY*fade,now);
   AnimateBuddy();
  }
+ void ReturnBuddy(){
+  flight=null;
+  ReleaseBuddy();sprite.Capture=false;
+  magnet=new BuddyReturn(sprite.Location,BuddyHome,sprite.Width,clock.Elapsed.TotalSeconds);
+ }
  void AnimateBuddy(){
-  if(flight==null)return;
-  var frame=Native.Frame(flightHost);
-  if(!flight.Tick(clock.Elapsed.TotalSeconds,flightDesk,frame)){DockBuddy();return;}
-  var next=flight.Location;
+  if(sprite==null)return;
+  if(!cfg.BuddyImpact&&magnet==null)ReturnBuddy();
+  double now=clock.Elapsed.TotalSeconds;
+  Point next;
+  if(magnet!=null){
+   if(!magnet.Tick(now,BuddyHome,out next)){DockBuddy();return;}
+  }else{
+   if(flight==null)return;
+   if(!flight.Tick(now,flightDesk,Native.Frame(flightHost),cfg.ImpactLoss)){ReturnBuddy();return;}
+   if(flight.Impact&&now>=nextImpact){nextImpact=now+.08;PlayImpact();}
+   next=flight.Location;
+  }
   if(sprite.Location!=next)sprite.Location=next;
  }
  void DockBuddy(){
-  flight=null;
+  flight=null;magnet=null;
   var window=sprite;sprite=null;
   ReleaseBuddy();
   if(window!=null){window.Dispose();Invalidate();}

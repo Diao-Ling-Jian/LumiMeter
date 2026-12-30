@@ -1,0 +1,73 @@
+using System;
+using System.Drawing;
+using System.Windows.Forms;
+using LumiMeter;
+
+static partial class Smoke {
+ static void BuddyFeatures(){
+  var desk=new Rectangle(0,0,900,585);
+  var frame=new Rectangle(300,90,420,390);
+  // Drop through 400 px. The first rebound height directly measures
+  // retained energy, independent of the selected animation cadence.
+  foreach(int hz in FramePump.Rates)foreach(int loss in new[]{0,25,54,75,99}){
+   var fall=new BuddyMotion(new Point(100,140),45,false,0,0,0);
+   int peak=540,hits=0;
+   for(int i=1;i<=2*hz;i++){
+    fall.Tick(i/(double)hz,desk,frame,loss);
+    if(fall.Impact&&++hits==2)break;
+    if(hits==1)peak=Math.Min(peak,fall.Location.Y);
+   }
+   Check(hits==2&&Math.Abs(peak-(140+4*loss))<=1,"rebound height "+loss+"% at "+hz);
+  }
+  foreach(bool inside in new[]{true,false}){
+   var flight=new BuddyMotion(new Point(inside?350:80,150),45,inside,2800,-900,0);
+   int hits=0;
+   for(int i=1;i<=90*60;i++){
+    if(!flight.Tick(i/60.0,desk,frame,0))throw new Exception("lossless throw stopped");
+    var bounds=new Rectangle(flight.Location,new Size(45,45));
+    if(!desk.Contains(bounds)||(inside?!frame.Contains(bounds):frame.IntersectsWith(bounds)))throw new Exception("lossless throw crossed frame");
+    if(i>80*60&&flight.Impact)hits++;
+   }
+   Check(hits>10,"lossless motion sustained");
+  }
+  var wall=new BuddyMotion(new Point(240,310),45,false,800,0,0);
+  Check(wall.Tick(.05,desk,frame,100)&&wall.Impact&&wall.Location.X==255,"no reflection at full loss");
+  Check(wall.Tick(.1,desk,frame,100)&&!wall.Impact&&wall.Location.X==255&&wall.Location.Y>310,"slide along wall");
+  var floor=new BuddyMotion(new Point(100,530),45,false,900,800,0);
+  Check(floor.Tick(.05,desk,frame,100)&&floor.Impact&&floor.Location.Y==540,"stop on landing");
+  var stopped=floor.Location;
+  Check(floor.Tick(3.049,desk,frame,100)&&!floor.Impact&&floor.Location==stopped&&!floor.Tick(3.051,desk,frame,100),"rest three seconds without repeated sound");
+  var dropped=new BuddyMotion(new Point(100,540),45,false,800,0,0);
+  Check(dropped.Tick(.1,desk,frame,100)&&dropped.Location.X==100,"full loss on ground release");
+  Check(dropped.Tick(.2,desk,frame,0)&&dropped.Location.Y<540,"switch to lossless at rest");
+  var gap=new BuddyMotion(new Point(100,0),45,true,0,0,0);
+  Check(gap.Tick(.1,desk,new Rectangle(0,0,600,45),0)&&gap.Location.X>100,"lossless narrow gap");
+  var home=new Point(9,5);
+  var pull=new BuddyReturn(stopped,home,45,1);
+  Point at;
+  Check(pull.Tick(1,home,out at)&&at==stopped,"magnet starts at current location");
+  Check(pull.Tick(1.12,home,out at)&&at.Y>home.Y&&at.Y<stopped.Y,"magnet draws intermediate frames");
+  home.Offset(-80,20);
+  Check(!pull.Tick(1.5,home,out at)&&at==home,"return follows panel");
+  if(output==null)return;
+  var settings=new Settings{Mode=2,BuddyImpact=false};
+  using(var m=Meter.Example(settings)){
+   m.StartPosition=FormStartPosition.Manual;m.Location=new Point(-4000,-4000);m.Opacity=0;m.Show();
+   Mouse(m,0x201,25,20);Mouse(m,0x200,125,80);
+   Check(Get<bool>(m,"buddyDown")&&Get<BuddyWindow>(m,"sprite")==null,"press only when disabled");
+   Mouse(m,0x202,125,80);
+   settings.BuddyImpact=true;
+   Mouse(m,0x201,25,20);Mouse(m,0x200,125,80);Mouse(m,0x200,32,24);
+   Check(!m.Capture&&!Get<bool>(m,"buddyDown")&&Get<BuddyReturn>(m,"magnet")!=null,"drag home engages magnet");
+   Mouse(m,0x202,32,24);
+   var window=Get<BuddyWindow>(m,"sprite");
+   Set(m,"magnet",new BuddyReturn(window.Location,home,45,-1));
+   Run(m,"AnimateBuddy");
+   Check(window.IsDisposed&&Get<BuddyWindow>(m,"sprite")==null&&Get<BuddyMotion>(m,"flight")==null,"manual return closes sprite");
+   Mouse(m,0x201,25,20);Mouse(m,0x202,125,80);
+   settings.BuddyImpact=false;Run(m,"AnimateBuddy");
+   Check(Get<BuddyMotion>(m,"flight")==null&&Get<BuddyReturn>(m,"magnet")!=null,"turning off recalls in-flight buddy");
+   m.Hide();
+  }
+ }
+}

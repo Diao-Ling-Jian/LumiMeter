@@ -24,7 +24,8 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'LumiGit compilation failed.' }
     $version = (Get-Item -LiteralPath "$output\LumiMeter.exe").VersionInfo.ProductVersion
     if ($Test -or $Screenshots -or $Package) {
-        & $csc @options /target:exe /win32icon:Source\LumiMeter.ico /main:Smoke "/out:$output\Smoke.exe" @sources Tests\Smoke.cs
+        $tests = @(Get-ChildItem -Path Tests -Filter '*.cs' -File | Sort-Object Name | ForEach-Object { $_.FullName })
+        & $csc @options /target:exe /win32icon:Source\LumiMeter.ico /main:Smoke "/out:$output\Smoke.exe" @sources @tests
         if ($LASTEXITCODE -ne 0) { throw 'Test compilation failed.' }
         if ($Screenshots) { & "$output\Smoke.exe" "build\shots-$version" } else { & "$output\Smoke.exe" }
         if ($LASTEXITCODE -ne 0) { throw 'Smoke tests failed.' }

@@ -70,12 +70,11 @@ public partial class Settings {
  public Letter Get(string id){Letter value;return ActiveTexts.TryGetValue(id,out value)?value:English?Words.Index[id].EnglishDefault:Words.Index[id].Default;}
 }
 sealed class Field {
- public string Id,Group,Title;
+ public string Id,Category,Section,Period,Title;
  public string[] Keys,EnglishKeys;
  public Letter Default,EnglishDefault;
- public string Category{get{return Group.Split(' ')[0];}}
- public string Label(bool english){
-  string prefix=Group.Contains(" · ")?Group.Substring(Group.IndexOf(" · ",StringComparison.Ordinal)+3).Replace(" / "," "):"";
+ public string Label(bool english,bool compact=false){
+  string prefix=compact?Period:(Section+" "+Period).Trim();
   string name=Title;
   if(english){
    prefix=String.Join(" ",prefix.Split(' ').Select(EnglishUI.Translate));
@@ -91,7 +90,9 @@ static class Words {
  public static readonly Dictionary<string,Field> Index=new Dictionary<string,Field>();
  static string group;
  static void Add(string id,string title,string pattern,float size,bool bold=false,bool latin=false,string extra=""){
-  var field=new Field{Id=id,Group=group,Title=title,Default=new Letter{Pattern=pattern,Size=size,Bold=bold,Family=latin?"Segoe UI":"Microsoft YaHei UI"},
+  var parts=group.Split(new[]{" · "," / "},StringSplitOptions.None);
+  var field=new Field{Id=id,Category=parts[0],Section=parts.ElementAtOrDefault(1)??"",Period=parts.ElementAtOrDefault(2)??"",Title=title,
+   Default=new Letter{Pattern=pattern,Size=size,Bold=bold,Family=latin?"Segoe UI":"Microsoft YaHei UI"},
    Keys=Regex.Matches(pattern+extra,@"\{[^{}]+\}").Cast<Match>().Select(m=>m.Value).Distinct().ToArray()};
   field.EnglishKeys=field.Keys.Select(EnglishUI.Translate).ToArray();
   field.EnglishDefault=field.Default.Copy();
@@ -151,6 +152,21 @@ static class Words {
    Add("date"+i,day+"日期","{日期}",11,false,true);
   }
   Add("waiting","活动读取状态","{状态}",15,true);Add("tip","无数据说明","足迹仅显示官方返回的 Token 统计",12);
+  group="精彩 · 监控";
+  Add("monitor.title","标题","任务与文件  ›",13,true);
+  Add("monitor.status","监听状态","{状态}",11);
+  for(int i=0;i<2;i++){
+   string key="monitor."+i+".",period=i==0?"5小时":"每周";
+   Add(key+"name",period+"标题","{周期}额度",12,true);
+   Add(key+"left",period+"余量","{剩余}",14,true);
+  }
+  Add("monitor.missing","没有读数","暂无读数",12,true);
+  Add("monitor.time","记录时间","{时间}",10);
+  Add("monitor.event","记录内容","{记录}",12);
+  Add("monitor.done","完成记录","{记录}",12,true);
+  Add("monitor.wait","等待提示","等待任务或文件操作",13,true);
+  Add("monitor.folder","选择目录提示","在「数据 → 文件监控」选择工作目录",11);
+  Add("monitor.local","本地记录提示","在「数据」中启用本地记录以显示更多动态",11);
   group="精彩 · 状态栏";
   Add("source","数据来源和时间","{来源}  {时间}",12);
   Add("phrases","滚动短句","坏了，用户彻底怒了｜龙，可是帝王之征啊｜我是不能同时当你的妈妈、老婆和女仆的｜吃什么｜我很可爱，请给我token｜我将用最真实最不饶弯子......",12);

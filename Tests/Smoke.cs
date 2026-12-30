@@ -12,7 +12,7 @@ using System.Windows.Forms;
 using System.Web.Script.Serialization;
 using LumiMeter;
 
-static class Smoke {
+static partial class Smoke {
  static int assertions;
  static string output;
  static BindingFlags flags=BindingFlags.Instance|BindingFlags.NonPublic;
@@ -75,7 +75,7 @@ static class Smoke {
     var pin=((ToolStripMenuItem)menu["位置"]).DropDownItems[0] as ToolStripMenuItem;
     Check(pin.Text=="独立置顶预览"&&pin.Checked,"pin state");
     pin.PerformClick();Check(!Get<bool>(m,"preview"),"unpin via menu");
-    Check(menu["额度提醒"]==null&&((ToolStripMenuItem)menu["数据"]).DropDownItems["额度提醒"]==null&&((ToolStripMenuItem)menu["提示"]).DropDownItems["额度提醒"]!=null,"alerts moved");
+    Check(menu["额度提醒"]!=null&&((ToolStripMenuItem)menu["数据"]).DropDownItems["额度提醒"]==null&&menu["提示"]==null,"alerts moved");
     Check(((ToolStripMenuItem)menu["刷新"]).DropDownItems[1] is ToolStripMenuItem,"intervals first");
    }
    settings.English=true;Run(m,"BuildMenu");
@@ -86,7 +86,7 @@ static class Smoke {
    m.Stop();
   }
   settings.English=false;
-  Check(Words.All.Count==104&&Words.Index.Count==104,"1.3 field count");
+  Check(Words.All.Count==117&&Words.Index.Count==117,"original fields plus monitor");
   using(var editor=new Designer(settings)){
    var groups=Get<ComboBox>(editor,"group");
    Check(String.Join("/",groups.Items.Cast<string>())=="正常/精彩/手动填写/连接详情/额度提醒/专注提醒","groups");
@@ -288,10 +288,10 @@ static class Smoke {
    var colors=((ToolStripMenuItem)items[1]).DropDownItems;
    Check(colors[0].Text=="经典"&&colors.Count==(day?3:4)&&colors[1].Text==(day?"青松":"极夜"),"theme order");
    Check(s.Theme==0&&Get<int>(m,"activeTheme")== (day?1:0),"time");
-   var notifications=((ToolStripMenuItem)items["提示"]).DropDownItems;
-   Check(notifications.Count==2&&notifications[0].Text=="提示音"&&notifications[1].Text=="额度提醒","notification sections");
-   var choices=((ToolStripMenuItem)notifications["提示音"]).DropDownItems;
-   Check(choices[0].Text=="启用提示音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
+   var notifications=((ToolStripMenuItem)items["声音"]).DropDownItems;
+   Check(notifications.Count==3&&notifications[0].Text=="任务提示"&&notifications[1].Text=="龙娘按压"&&notifications[2].Text=="龙娘冲击","notification sections");
+   var choices=((ToolStripMenuItem)notifications["任务提示"]).DropDownItems;
+   Check(choices[0].Text=="启用声音"&&choices[2].Text=="默认"&&choices[3].Text=="导入…","sound menu");
    choices[0].PerformClick();Check(!s.CompletionSound,"mute");choices[0].PerformClick();
    s.UseImportedSound=true;choices[2].PerformClick();Check(!s.UseImportedSound&&s.CompletionSound,"default");
    Check(items[3].Text=="动效"&&items[items.Count-2].Text=="连接详情"&&items[items.Count-3].Text=="编辑","menu");
@@ -299,7 +299,7 @@ static class Smoke {
   for(int i=0;i<3;i++){Run(m,"SetHover",i);Check(m.Cursor==Cursors.Default,"pointer");}
   Run(m,"SetHover",-1);
   var effects=((ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items["动效"]).DropDownItems;
-  Check(effects.Count==2&&effects["背景突出"]!=null,"background submenu");
+  Check(effects.Count==3&&effects["背景突出"]!=null,"background submenu");
   foreach(ToolStripMenuItem item in ((ToolStripMenuItem)effects["帧率"]).DropDownItems){
    item.PerformClick();Check(item.Text==s.AnimationFps+" FPS"&&Get<FramePump>(m,"flow").Rate==s.AnimationFps,"rate");
   }
@@ -507,10 +507,10 @@ static class Smoke {
     var modes=(ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[0];
     Check(modes.DropDownItems.Count==3&&modes.DropDownItems["监控"]==null,"no duplicate monitor menu");
     var t=DateTime.Today.AddHours(10).AddMinutes(18);
-    m.AddTrace(new TaskEntry(t,"start","开始处理任务"));
+    m.AddTrace(new TaskEntry(t,"start","窗口 01 开始"));
     m.AddTrace(new TaskEntry(t.AddSeconds(5),"file","查看  README.md"));
     m.AddTrace(new TaskEntry(t.AddSeconds(18),"file","修改  Completion.cs"));
-    m.AddTrace(new TaskEntry(t.AddSeconds(23),"done","任务已完成"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(23),"done","窗口 01 结束"));
     Save(m,"monitor");
     m.online=Free(43200,28);m.sampleHour=2;cfg.Theme=0;m.LayoutCard();Save(m,"polar");
     Run(m,"ChooseView",2);Check(cfg.Mode==2&&cfg.Tab==2,"monitor to history");
@@ -630,7 +630,13 @@ static class Smoke {
      Save(menu,"menu");
      var effects=(ToolStripMenuItem)menu.Items["动效"];
      effects.DropDown.Opacity=0;effects.ShowDropDown();
-     Save(effects.DropDown,"effects");menu.Close();
+     Save(effects.DropDown,"effects");
+     var impact=(ToolStripMenuItem)effects.DropDownItems["龙娘冲击"];
+     impact.DropDown.Opacity=0;impact.ShowDropDown();Save(impact.DropDown,"impact");
+     var loss=(ToolStripMenuItem)impact.DropDownItems["碰撞能量损耗"];
+     loss.DropDown.Opacity=0;loss.ShowDropDown();
+     Check(loss.DropDown.Visible&&loss.DropDown.ClientRectangle.Contains(loss.DropDownItems[0].Bounds),"impact slider fits");
+     menu.Close();
      var quick=Get<ContextMenuStrip>(m,"quick");quick.Opacity=0;
      foreach(int mode in new[]{0,1,2}){
       s.Mode=mode;m.sampleHour=2;m.LayoutCard();
@@ -648,11 +654,11 @@ static class Smoke {
      using(var icon=Meter.MakeIcon())using(var b=icon.ToBitmap())b.Save(Path.Combine(output,"tray.png"));
      var face=new MouseEventArgs(MouseButtons.Left,1,31,24,0);
      Run(m,"Press",m,face);
-     Check(Get<bool>(m,"buddyDown")&&Get<System.Media.SoundPlayer>(m,"voice")!=null,"press loads voice");
+     Check(Get<bool>(m,"buddyDown")&&Get<System.Media.SoundPlayer>(Get<SoundClip>(m,"pressAudio"),"player")!=null,"press loads voice");
      using(var embedded=typeof(Meter).Assembly.GetManifestResourceStream("Lumi.wav"))
      using(var wav=new BinaryReader(embedded)){
-      var expected=CompletionWatch.Scale(wav.ReadBytes((int)embedded.Length),s.SoundVolume);
-      var player=Get<System.Media.SoundPlayer>(m,"voice");
+      var expected=Tone.Scale(wav.ReadBytes((int)embedded.Length),s.PressTone.Volume);
+      var player=Get<System.Media.SoundPlayer>(Get<SoundClip>(m,"pressAudio"),"player");
       Check(((MemoryStream)player.Stream).ToArray().SequenceEqual(expected),"embedded press audio");
      }
      Run(m,"Release",m,face);
@@ -664,7 +670,7 @@ static class Smoke {
      var gear=new MouseEventArgs(MouseButtons.Left,1,415,261,0);
      Run(m,"Press",m,gear);Run(m,"Release",m,gear);
      Check(menu.Visible&&s.Tab==0,"gear opens settings");
-     var sounds=((ToolStripMenuItem)((ToolStripMenuItem)menu.Items["提示"]).DropDownItems["提示音"]).DropDownItems;
+     var sounds=((ToolStripMenuItem)((ToolStripMenuItem)menu.Items["声音"]).DropDownItems["任务提示"]).DropDownItems;
      var vol=sounds.OfType<ToolStripMenuItem>().First(x=>x.Text.StartsWith("音量"));
      var bar=(VolumeSlider)((ToolStripControlHost)vol.DropDownItems[0]).Control;
      Run(bar,"OnMouseDown",new MouseEventArgs(MouseButtons.Left,1,bar.Width/2,15,0));
@@ -676,10 +682,10 @@ static class Smoke {
      bar.Value=62;Save(bar,"volume");menu.Close();
      foreach(int theme in new[]{0,1,2,3}){
       s.Theme=theme;m.LayoutCard();menu.Show(new Point(25,25));menu.Update();
-      var notifications=(ToolStripMenuItem)menu.Items["提示"];
+      var notifications=(ToolStripMenuItem)menu.Items["声音"];
       notifications.DropDown.Opacity=0;notifications.ShowDropDown();
       if(theme==1)Save(notifications.DropDown,"notifications");
-      var soundMenu=(ToolStripMenuItem)notifications.DropDownItems["提示音"];
+      var soundMenu=(ToolStripMenuItem)notifications.DropDownItems["任务提示"];
       var volumeMenu=soundMenu.DropDownItems.OfType<ToolStripMenuItem>().First(x=>x.Text.StartsWith("音量"));
       soundMenu.DropDown.Opacity=0;volumeMenu.DropDown.Opacity=0;
       soundMenu.ShowDropDown();volumeMenu.ShowDropDown();volumeMenu.DropDown.Update();
@@ -807,13 +813,15 @@ static class Smoke {
     while(sw.ElapsedMilliseconds<700&&pump.Enabled){Application.DoEvents();Thread.Sleep(1);}
 
     Check(menu.Visible&&count>2,"animation with open menu");
-    Set(m,"nextRead",DateTime.UtcNow.AddMinutes(-1));
+    m.hand=m.online;Set(m,"nextRead",DateTime.UtcNow.AddMinutes(-1));
     Run(m,"Step");
-    Check(Get<DateTime>(m,"lastStep")>DateTime.UtcNow.AddSeconds(-2),"menu keeps polling");
+    Check(m.Visible&&menu.Visible&&Get<DateTime>(m,"lastStep")>DateTime.UtcNow.AddSeconds(-2),"menu keeps polling");
     Console.WriteLine("Animated paints with menu: "+count);
     menu.Close();m.Hide();Check(!pump.Enabled,"stop when hidden");
     for(int i=0;i<12;i++){
-     menu.Show(new Point(20,20));Check(menu.Visible&&menu.Items.Count==14&&menu.Items["数据"]!=null,"reopen");
+     menu.Show(new Point(20,20));Check(menu.Visible&&menu.Items.Count==15&&menu.Items["数据"]!=null,"reopen");
+     Set(m,"preview",true);Run(m,"Step");
+     Check(!m.Visible&&menu.Visible,"opening tray settings keeps a hidden panel hidden");
      menu.Close();
     }
     m.Show();Check(pump.Enabled,"resume");
@@ -841,9 +849,9 @@ static class Smoke {
     using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream("levelup.wav"))
     using(var br=new BinaryReader(stream)){
      var bytes=Tone.Normalize(br.ReadBytes((int)stream.Length));
-     Check(CompletionWatch.Scale(bytes,100).SequenceEqual(bytes),"full volume");
-     Check(CompletionWatch.Scale(bytes,0).Skip(44).All(x=>x==0),"mute");
-     var half=CompletionWatch.Scale(bytes,50);
+     Check(Tone.Scale(bytes,100).SequenceEqual(bytes),"full volume");
+     Check(Tone.Scale(bytes,0).Skip(44).All(x=>x==0),"mute");
+     var half=Tone.Scale(bytes,50);
      Check(Enumerable.Range(0,1000).All(i=>BitConverter.ToInt16(half,44+i*2)==BitConverter.ToInt16(bytes,44+i*2)/2),"half");
      Tone.Store(wav,bytes);Tone.Store(wav,bytes);
      Check(Tone.Read(wav).SequenceEqual(bytes),"wav copy");
@@ -868,7 +876,7 @@ static class Smoke {
    Check(!old.Texts.ContainsKey("phrases")&&old.Follow.Ok()&&old.Free.Ok()&&old.WatchFolder=="","damaged preferences isolated");
    var closing=Meter.Example(new Settings());closing.Dispose();closing.Dispose();
    Check(Get<bool>(closing,"finished"),"disposing form stops background work");
-   Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+   BuddyFeatures();SoundFeatures();MonitorFeatures();EditorFeatures();Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }

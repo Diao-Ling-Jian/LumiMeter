@@ -17,7 +17,7 @@ sealed class VolumeSlider:Control {
  }
  public VolumeSlider(int initial,bool light){
   DoubleBuffered=true;ResizeRedraw=true;TabStop=true;
-  AccessibleName="提示音音量";AccessibleRole=AccessibleRole.Slider;
+  AccessibleDescription="0%";AccessibleRole=AccessibleRole.Slider;
   BackColor=light?Color.White:Color.FromArgb(40,40,42);
   ForeColor=light?Color.FromArgb(32,32,34):Color.WhiteSmoke;
   Cursor=Cursors.Hand;Value=initial;
