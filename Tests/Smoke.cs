@@ -514,6 +514,11 @@ static partial class Smoke {
     Save(m,"monitor");
     m.online=Free(43200,28);m.sampleHour=2;cfg.Theme=0;m.LayoutCard();Save(m,"polar");
     Run(m,"ChooseView",2);Check(cfg.Mode==2&&cfg.Tab==2,"monitor to history");
+    m.regions.Clear();
+    using(var history=Capture(m))Check(m.regions.ContainsKey("syncday"),"history shows activity update");
+    Run(m,"ChooseView",5);m.regions.Clear();
+    using(var monitor=Capture(m))Check(cfg.Mode==3&&m.regions.ContainsKey("source")&&!m.regions.ContainsKey("syncday"),
+     "monitor restores data source after history");
    }finally{m.Stop();}
   }
  }
@@ -625,6 +630,7 @@ static partial class Smoke {
     Logic(m,s);
     if(output!=null){
      m.sampleHour=2;s.Theme=1;m.LayoutCard();
+     m.StartPosition=FormStartPosition.Manual;m.Location=new Point(-4000,-4000);m.Opacity=0;m.Show();
      var menu=Get<ContextMenuStrip>(m,"menu");
      menu.Opacity=0;menu.Show(new Point(25,25));menu.Update();
      Save(menu,"menu");
@@ -637,14 +643,26 @@ static partial class Smoke {
      magnetMenu.DropDown.Opacity=0;magnetMenu.ShowDropDown();Save(magnetMenu.DropDown,"magnet");
      var strength=(ToolStripMenuItem)magnetMenu.DropDownItems["磁吸强度"];
      strength.DropDown.Opacity=0;strength.ShowDropDown();
-     SliderFor(magnetMenu.DropDownItems,"磁吸强度").Value=80;
+     var overlay=Get<BuddyWindow>(m,"magnetPreview");
+     Check(overlay!=null&&overlay.Visible&&overlay.Width==52,"default range at actual size");
+     SliderFor(magnetMenu.DropDownItems,"磁吸强度").Value=100;
      Save(strength.DropDown,"magnet-range");
-     Check(Get<bool>(m,"showMagnet")&&strength.DropDown.ClientRectangle.Contains(strength.DropDownItems[1].Bounds),"live magnet preview");
-     magnetMenu.HideDropDown();Check(!Get<bool>(m,"showMagnet"),"hide range");
+     var diagram=(ToolStripControlHost)strength.DropDownItems[1];
+     Check(overlay.Width==256&&overlay.Top<m.Top&&overlay.Left<m.Left,"full range outside panel");
+     Check(strength.DropDown.ClientRectangle.Contains(diagram.Bounds),"live magnet preview");
+     using(var chart=Capture(diagram.Control)){
+      int x=chart.Width/2;
+      Check(chart.GetPixel(x,0)==chart.GetPixel(0,0)&&chart.GetPixel(x,6)!=chart.GetPixel(0,0)&&
+       chart.GetPixel(x,chart.Height-1)==chart.GetPixel(0,0),"max range fits miniature");
+     }
+     magnetMenu.HideDropDown();Check(overlay.IsDisposed&&Get<BuddyWindow>(m,"magnetPreview")==null,"hide range");
      var loss=(ToolStripMenuItem)impact.DropDownItems["碰撞能量损耗"];
      loss.DropDown.Opacity=0;loss.ShowDropDown();
      Check(loss.DropDown.Visible&&loss.DropDown.ClientRectangle.Contains(loss.DropDownItems[0].Bounds),"impact slider fits");
-     menu.Close();
+     menu.Close();Run(m,"ShowMagnet");
+     var pendingPreview=Get<BuddyWindow>(m,"magnetPreview");
+     m.Hide();Check(pendingPreview!=null&&pendingPreview.IsDisposed&&Get<BuddyWindow>(m,"magnetPreview")==null,
+      "hide panel also removes magnet preview");
      var quick=Get<ContextMenuStrip>(m,"quick");quick.Opacity=0;
      foreach(int mode in new[]{0,1,2}){
       s.Mode=mode;m.sampleHour=2;m.LayoutCard();

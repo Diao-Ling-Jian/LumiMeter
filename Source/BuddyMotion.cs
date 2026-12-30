@@ -10,10 +10,11 @@ internal sealed class BuddyMotion {
  internal readonly bool Inside;
  internal bool Impact{get;private set;}
  double x,y,vx,vy,last,rest=-1;
+ bool leavingHome;
  internal Point Location{get{return new Point((int)Math.Round(x),(int)Math.Round(y));}}
- internal BuddyMotion(Point start,int side,bool inside,double dx,double dy,double now){
+ internal BuddyMotion(Point start,int side,bool inside,double dx,double dy,double now,bool leaving=false){
   size=side;scale=side/45.0;Inside=inside;
-  x=start.X;y=start.Y;last=now;
+  x=start.X;y=start.Y;last=now;leavingHome=leaving;
   double limit=Math.Max(1,Math.Sqrt(dx*dx+dy*dy)/(3200*scale));
   vx=dx/limit;vy=dy/limit;
  }
@@ -36,6 +37,16 @@ internal sealed class BuddyMotion {
   return true;
  }
  internal bool Captured{get;private set;}
+ bool Crosses(Point home,double radius,double ax,double ay,double bx,double by){
+  double dx=bx-ax,dy=by-ay,hx=home.X-ax,hy=home.Y-ay;
+  double approach=hx*dx+hy*dy;
+  if(leavingHome&&approach<=0)return false;
+  leavingHome=false;
+  double length=dx*dx+dy*dy;
+  double t=length==0?0:Clip(approach/length,0,1);
+  double rx=hx-t*dx,ry=hy-t*dy;
+  return rx*rx+ry*ry<=radius*radius;
+ }
  internal bool Tick(double now,Rectangle desktop,Rectangle frame,int loss=54,Point home=default(Point),double radius=0){
   Captured=false;
   Impact=false;
@@ -49,6 +60,7 @@ internal sealed class BuddyMotion {
   double dt=elapsed/count,g=1850*scale,bounce=Math.Sqrt(1-Clip(loss,0,100)/100);
   for(int i=0;i<count;i++){
    double startX=x,startY=y;
+   double atX=dt,atY=dt,hitX=0,hitY=0;
    int left=bounds.Left,right=bounds.Right-size,top=bounds.Top,bottom=bounds.Bottom-size;
    if(!wall.IsEmpty&&y+size>wall.Top&&y<wall.Bottom){
     if(x>=wall.Right)left=wall.Right;else right=wall.Left-size;
@@ -58,6 +70,7 @@ internal sealed class BuddyMotion {
    x+=vx*dt;
    if(x<left||x>right){
     double edge=x<left?left:right;
+    if(radius>0){atX=(edge-startX)/vx;hitX=edge;}
     x=Clip(edge+(edge-x)*bounce,left,right);
     vx*=-bounce;Impact=true;
    }
@@ -80,6 +93,7 @@ internal sealed class BuddyMotion {
      double speed=Math.Sqrt(Math.Max(0,vy*vy+2*g*(edge-y)));
      double hit=next<top?-speed:speed;
      double remaining=Clip(dt-(hit-vy)/g,0,dt);
+     if(radius>0){atY=dt-remaining;hitY=edge;}
      Impact=true;
      vy=-hit*bounce;
      if(edge==bottom&&bounce<1&&Math.Abs(vy)<60*scale){
@@ -90,13 +104,24 @@ internal sealed class BuddyMotion {
      }
     }else{y=next;vy+=g*dt;}
    }
-   // Sweep each physics step so even the smallest radius catches fast throws.
+   // Split the swept path at wall contacts. A fast rebound can enter and
+   // leave the circle even when both endpoints of this step are outside.
    if(radius>0){
-    double dx=x-startX,dy=y-startY,hx=home.X-startX,hy=home.Y-startY;
-    double length=dx*dx+dy*dy;
-    double t=length==0?0:Clip((hx*dx+hy*dy)/length,0,1);
-    double rx=hx-t*dx,ry=hy-t*dy;
-    if(rx*rx+ry*ry<=radius*radius){Captured=true;return true;}
+    if(atX<dt||atY<dt){
+     if(atX==dt)hitX=x;
+     if(atY==dt)hitY=y;
+     double cx=atX<=atY?hitX:startX+(hitX-startX)*atY/atX;
+     double cy=atY<=atX?hitY:startY+(hitY-startY)*atX/atY;
+     Captured=Crosses(home,radius,startX,startY,cx,cy);
+     if(!Captured&&atX!=atY&&atX<dt&&atY<dt){
+      double nx=atX<atY?cx+(x-cx)*(atY-atX)/(dt-atX):hitX;
+      double ny=atY<atX?cy+(y-cy)*(atX-atY)/(dt-atY):hitY;
+      Captured=Crosses(home,radius,cx,cy,nx,ny);
+      cx=nx;cy=ny;
+     }
+     startX=cx;startY=cy;
+    }
+    if(Captured||Crosses(home,radius,startX,startY,x,y)){Captured=true;return true;}
    }
    bool grounded=y==bottom&&vy==0;
    if(grounded&&bounce<1){

@@ -101,19 +101,24 @@ partial class Meter {
   Slider(impact,"碰撞能量损耗",T("碰撞能量损耗"),cfg.ImpactLoss,n=>cfg.ImpactLoss=n);
   var magnetMenu=Item(impact,"磁吸").DropDownItems;
   Item(magnetMenu,"弹射过程复原",()=>{cfg.MagnetFlight=!cfg.MagnetFlight;Save();},cfg.MagnetFlight);
-  var previewBox=new PictureBox{Size=new Size(Pixels(184),Pixels(96)),BackColor=Pale?Color.White:Color.FromArgb(40,40,42)};
+  var previewBox=new PictureBox{Size=new Size(Pixels(184),Pixels(148)),BackColor=Pale?Color.White:Color.FromArgb(40,40,42)};
   previewBox.Paint+=(o,e)=>{
-   var g=e.Graphics;g.ScaleTransform(scale,scale);
+   var g=e.Graphics;
    g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-   g.DrawImage(Art,new RectangleF(69.5f,25.5f,45,45));
-   MagnetRing(g,92,48);
+   g.InterpolationMode=System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+   float x=previewBox.Width/2f,y=previewBox.Height/2f;
+   float zoom=(Math.Min(x,y)-6*scale)/(float)BuddyReturn.Radius(100);
+   float side=Portrait.Width*zoom;
+   g.DrawImage(Art,new RectangleF(x-side/2,y-side/2,side,side));
+   MagnetRing(g,x,y,(float)SnapRadius*zoom,scale);
   };
   var strength=Slider(magnetMenu,"磁吸强度",T("磁吸强度"),cfg.MagnetStrength,n=>{
-   cfg.MagnetStrength=n;previewBox.Invalidate();Invalidate();
+   cfg.MagnetStrength=n;previewBox.Invalidate();
+   if(magnetPreview!=null)ShowMagnet();
   });
   strength.DropDownItems.Add(new ToolStripControlHost(previewBox){AutoSize=false,Size=previewBox.Size,Margin=Padding.Empty});
-  strength.DropDownOpened+=(o,e)=>{showMagnet=true;Invalidate();};
-  strength.DropDownClosed+=(o,e)=>{showMagnet=false;Invalidate();};
+  strength.DropDownOpened+=(o,e)=>ShowMagnet();
+  strength.DropDownClosed+=(o,e)=>HideMagnet();
   foreach(int value in FramePump.Rates){
    int rate=value;
    Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);

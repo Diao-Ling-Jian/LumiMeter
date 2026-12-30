@@ -33,6 +33,19 @@ internal static class ProjectIndex {
   if(path.StartsWith(@"\\?\UNC\",StringComparison.OrdinalIgnoreCase))return @"\\"+path.Substring(8);
   return path.StartsWith(@"\\?\",StringComparison.Ordinal)?path.Substring(4):path;
  }
+ internal static string SafeName(string name){
+  return String.IsNullOrWhiteSpace(name)||name.Length>255||name=="."||name==".."||
+   name.Any(c=>Char.IsControl(c)||c=='\\'||c=='/')?"":name;
+ }
+ // Cache successful matches for just one host scan. A missing index row
+ // must be retried promptly, since desktop notifications can arrive first.
+ internal static string PageName(string file,Guid id,Dictionary<Guid,string> names){
+  string name;
+  if(names.TryGetValue(id,out name))return name;
+  name=Lookup(file,id.ToString());
+  if(name!="")names[id]=name;
+  return name;
+ }
  internal static string Lookup(string file,string session){
   if(String.IsNullOrWhiteSpace(session)||!File.Exists(file))return "";
   IntPtr db=IntPtr.Zero,query=IntPtr.Zero;
@@ -57,7 +70,7 @@ internal static class ProjectIndex {
     }
    }
    if(name=="")name=Path.GetFileName(cwd);
-   return name.Length>255||name.Any(Char.IsControl)||name.IndexOfAny(new[]{'\\','/'})>=0?"":name;
+   return SafeName(name);
   }catch(DllNotFoundException){}catch(EntryPointNotFoundException){}catch(ArgumentException){}
   finally{
    if(query!=IntPtr.Zero)sqlite3_finalize(query);

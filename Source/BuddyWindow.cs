@@ -6,7 +6,7 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace LumiMeter {
-// A per-pixel alpha window. Upload the artwork once, then move the HWND only.
+// A per-pixel alpha window. Upload the sprite once, then move the HWND only.
 sealed class BuddyWindow:Form {
  [StructLayout(LayoutKind.Sequential,Pack=1)]
  struct Blend {public byte Op,Flags,Alpha,Format;}
@@ -16,17 +16,26 @@ sealed class BuddyWindow:Form {
  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
  protected override bool ShowWithoutActivation{get{return true;}}
- protected override CreateParams CreateParams{get{var p=base.CreateParams;p.ExStyle|=0x08080080;return p;}}
- internal BuddyWindow(){
+ readonly bool clickThrough;
+ protected override CreateParams CreateParams{get{
+  var p=base.CreateParams;p.ExStyle|=0x08080080;
+  if(clickThrough)p.ExStyle|=0x20; // WS_EX_TRANSPARENT on a layered window
+  return p;
+ }}
+ internal BuddyWindow(bool preview=false){
+  clickThrough=preview;
   FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
   StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;
  }
- internal bool Open(Form owner,Bitmap art,int side,Point at){
-  var size=new Size(side,side);Bounds=new Rectangle(at,size);
+ internal bool Render(Form owner,int side,Point at,Action<Graphics> draw){
+  var size=new Size(side,side);
+  // UpdateLayeredWindow alone does not refresh WinForms' cached bounds.
+  Bounds=new Rectangle(at,size);
   using(var image=new Bitmap(side,side,PixelFormat.Format32bppPArgb)){
    using(var g=Graphics.FromImage(image)){
     g.InterpolationMode=InterpolationMode.HighQualityBicubic;
-    g.DrawImage(art,0,0,side,side);
+    g.SmoothingMode=SmoothingMode.AntiAlias;
+    draw(g);
    }
    IntPtr dc=CreateCompatibleDC(IntPtr.Zero);
    if(dc==IntPtr.Zero)return false;
@@ -42,7 +51,8 @@ sealed class BuddyWindow:Form {
     DeleteDC(dc);
    }
   }
-  Show(owner);return true;
+  if(!Visible)Show(owner);
+  return true;
  }
 }
 }

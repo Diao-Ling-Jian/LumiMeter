@@ -17,6 +17,9 @@ static partial class Smoke {
  static void TestProjectLookup(){
   var file=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".sqlite");
   try{
+   var pages=new Dictionary<Guid,string>();
+   var page=Guid.Parse("00000000-0000-0000-0000-000000000042");
+   Check(ProjectIndex.PageName(file,page,pages)==""&&pages.Count==0,"missing page retried on next sample");
    IntPtr db;
    int code=sqlite3_open_v2(Encoding.UTF8.GetBytes(file+"\0"),out db,6,IntPtr.Zero);
    try{
@@ -26,15 +29,37 @@ static partial class Smoke {
     CREATE TABLE threads(id TEXT,cwd TEXT,project_id TEXT);
     INSERT INTO projects VALUES('a','显示名 A'),('b','显示名 B');
     INSERT INTO project_roots VALUES('a','D:\工作区'),('b','D:\工作区\deep');
-    INSERT INTO threads VALUES('s1','\\?\D:\工作区\deep\sub',NULL),('s2','D:\工作区\deep','a'),('s3','D:\工作区外\other',NULL);";
+    INSERT INTO threads VALUES('s1','\\?\D:\工作区\deep\sub',NULL),('s2','D:\工作区\deep','a'),('s3','D:\工作区外\other',NULL),
+      ('00000000-0000-0000-0000-000000000042','D:\工作区','a');";
     Check(sqlite3_exec(db,Encoding.UTF8.GetBytes(sql+"\0"),IntPtr.Zero,IntPtr.Zero,IntPtr.Zero)==0,"fixture project records");
    }finally{if(db!=IntPtr.Zero)sqlite3_close(db);}
    Check(ProjectIndex.Lookup(file,"s1")=="显示名 B"&&ProjectIndex.Lookup(file,"s2")=="显示名 A","nested and explicitly named projects");
    Check(ProjectIndex.Lookup(file,"s3")=="other"&&ProjectIndex.Lookup(file,"unknown")=="","root boundary and unknown ID");
+   Check(ProjectIndex.PageName(file,page,pages)=="显示名 A","page resolved after index created");
+   File.Delete(file);
+   Check(ProjectIndex.PageName(file,page,pages)=="显示名 A"&&ProjectIndex.PageName(file,page,new Dictionary<Guid,string>())=="","page cache limited to one scan");
   }finally{if(File.Exists(file))File.Delete(file);}
+ }
+ static void TestSessionSource(){
+  string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".jsonl");
+  try{
+   using(var feed=new TaskFeed()){
+    var json=new System.Web.Script.Serialization.JavaScriptSerializer();
+    var cli=json.Serialize(new{type="session_meta",payload=new{cwd=@"D:\Desktop\ChatGPT",originator="codex_cli_rs"}});
+    File.WriteAllText(path,cli+"\n"+EventLine(new{type="task_started",turn_id="cli"})+"\n");
+    Check(feed.ReadNew(path,true,true).Count==0,"directory name is not a desktop origin");
+    var desktop=json.Serialize(new{type="session_meta",payload=new{cwd=@"D:\Work\星 空",originator="Codex Desktop"}});
+    File.WriteAllText(path,desktop);
+    Check(feed.ReadNew(path,true,true).Count==0&&feed.ReadNew(path,true,true).Count==0,"incomplete header emits no duplicate project events");
+    File.AppendAllText(path,"\n"+EventLine(new{type="task_started",turn_id="desktop"})+"\n");
+    var entries=feed.ReadNew(path,true,true);
+    Check(entries.Count==2&&entries[0].Kind=="project"&&entries[0].Project=="星 空"&&entries[1].Kind=="start","one complete desktop project and start");
+   }
+  }finally{if(File.Exists(path))File.Delete(path);}
  }
  static void TraceFeatures(){
   TestProjectLookup();
+  TestSessionSource();
   var cfg=new Settings{Mode=3,Theme=3,Lock=true,CompletionSound=false};
   using(var m=Meter.Example(cfg)){
    var rows=Get<List<TaskEntry>>(m,"trace");
@@ -50,6 +75,14 @@ static partial class Smoke {
    watch.ObserveWindows(samples,1450,false,true);
    watch.ObserveWindows(samples,2500,false,true);
    Check(rows.Count==2&&rows[0].Text=="窗口 LumiMeter 开始"&&rows[1].Text=="窗口 LumiMeter 结束","named completion plus delayed button readiness");
+   Set(m,"layerSecond",10L);
+   Run(m,"NameWindow",rows[0].WindowNumber,"LumiMeter");
+   Run(m,"ScrollTrace",1);
+   Check(Get<long>(m,"layerSecond")==10,"unchanged label and clamped scroll keep foreground");
+   cfg.Mode=2;
+   m.AddTrace(new TaskEntry(DateTime.UtcNow,"file","查看  test.txt"));
+   Check(rows.Count==3&&Get<long>(m,"layerSecond")==10,"hidden monitor collects events without invalidating another view");
+   cfg.Mode=3;
    Run(m,"ClearTrace");
    foreach(string id in new[]{"monitor.time","monitor.event","monitor.done"}){
     var style=cfg.Get(id);

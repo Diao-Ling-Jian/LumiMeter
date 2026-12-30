@@ -42,14 +42,37 @@ static partial class Smoke {
   Check(dropped.Tick(.2,desk,frame,0)&&dropped.Location.Y<540,"switch to lossless at rest");
   var gap=new BuddyMotion(new Point(100,0),45,true,0,0,0);
   Check(gap.Tick(.1,desk,new Rectangle(0,0,600,45),0)&&gap.Location.X>100,"lossless narrow gap");
-  foreach(int rate in FramePump.Rates)foreach(int miss in new[]{0,15,35,50})foreach(int strength in new[]{0,50,100}){
+  foreach(int rate in FramePump.Rates)foreach(int miss in new[]{0,15,35,50,125,127})foreach(int strength in new[]{0,50,100}){
    var shot=new BuddyMotion(new Point(60,150),45,false,3200,0,0);
    double radius=BuddyReturn.Radius(strength);
    for(int i=1;i<=rate/20&&!shot.Captured;i++)shot.Tick(i/(double)rate,desk,frame,0,new Point(120,150-miss),radius);
    Check(shot.Captured==(miss<radius),"flight radius at "+rate);
   }
   var home=new Point(9,5);
-  Check(BuddyReturn.Radius(0)==6&&BuddyReturn.Radius(50)==24&&BuddyReturn.Radius(100)==42,"magnet radii");
+  Check(BuddyReturn.Radius(0)==6&&BuddyReturn.Radius(50)==24&&BuddyReturn.Radius(100)==126,"magnet radii");
+  for(int strength=1;strength<=100;strength++)
+   Check(BuddyReturn.Radius(strength)>BuddyReturn.Radius(strength-1),"magnet grows at "+strength);
+  foreach(float scale in new[]{1f,1.5f,2f,3f}){
+   var near=new Point((int)(40*scale),0);
+   Check(BuddyReturn.OutwardThrow(near,Point.Empty,scale,500*scale,0)&&
+    !BuddyReturn.OutwardThrow(near,Point.Empty,scale,-500*scale,0)&&
+    !BuddyReturn.OutwardThrow(near,Point.Empty,scale,100*scale,0)&&
+    !BuddyReturn.OutwardThrow(new Point((int)(24*scale),0),Point.Empty,scale,900*scale,0),"outward flick or docking at "+scale);
+  }
+  var toss=new BuddyMotion(new Point(130,150),45,false,3200,0,0,true);
+  var origin=new Point(100,150);
+  Check(toss.Tick(.02,desk,frame,0,origin,126)&&!toss.Captured&&toss.Location.X<226,"launch inside extended range");
+  Check(toss.Tick(.035,desk,frame,0,origin,126)&&!toss.Captured&&toss.Location.X>226,"exit extended range");
+  Check(toss.Tick(.06,desk,frame,0,origin,126)&&toss.Captured,"capture on re-entry");
+  var shortToss=new BuddyMotion(new Point(200,150),45,false,3200,0,0,true);
+  Check(shortToss.Tick(.02,desk,frame,0,new Point(170,150),126)&&shortToss.Captured,"rebound inside extended range");
+  // Both ends of a single step are outside the magnet, only the contact is inside.
+  foreach(var velocity in new[]{new Point(3200,0),new Point(0,3200),new Point(2200,2200)}){
+   var start=new Point(849,534);
+   var target=new Point(velocity.X==0?849:859,velocity.Y==0?534:544);
+   var fastBounce=new BuddyMotion(start,45,false,velocity.X,velocity.Y,0);
+   Check(fastBounce.Tick(1.0/240,desk,frame,0,target,6)&&fastBounce.Captured,"capture at wall or corner "+velocity);
+  }
   Point slow,normal,fast;
   var far=new Point(450,0);
   new BuddyReturn(far,Point.Empty,45,0,0).Tick(.1,Point.Empty,out slow);
@@ -77,6 +100,13 @@ static partial class Smoke {
    Set(m,"magnet",new BuddyReturn(window.Location,home,45,-1));
    Run(m,"AnimateBuddy");
    Check(window.IsDisposed&&Get<BuddyWindow>(m,"sprite")==null&&Get<BuddyMotion>(m,"flight")==null,"manual return closes sprite");
+   settings.MagnetStrength=100;
+   Mouse(m,0x201,25,20);Mouse(m,0x200,185,20);Mouse(m,0x200,152,20);
+   Check(Get<bool>(m,"buddyDown")&&Get<BuddyReturn>(m,"magnet")==null,"manual return outside 126");
+   Mouse(m,0x200,151,20);
+   Check(!Get<bool>(m,"buddyDown")&&Get<BuddyReturn>(m,"magnet")!=null,"manual return at 126");
+   Mouse(m,0x202,151,20);Run(m,"DockBuddy");
+   settings.MagnetStrength=50;
    Mouse(m,0x201,25,20);Mouse(m,0x202,125,80);
    settings.BuddyImpact=false;Run(m,"AnimateBuddy");
    Check(Get<BuddyMotion>(m,"flight")==null&&Get<BuddyReturn>(m,"magnet")!=null,"turning off recalls in-flight buddy");

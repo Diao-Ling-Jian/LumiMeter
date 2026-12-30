@@ -5,7 +5,25 @@ using System.Windows.Forms;
 using LumiMeter;
 
 static partial class Smoke {
+ static void LabelAlignment(){
+  using(var bitmap=new Bitmap(180,24))
+  using(var g=Graphics.FromImage(bitmap)){
+   var style=new Letter{Size=14};
+   foreach(var align in new[]{0,1,2,0}){
+    g.Clear(Color.Transparent);
+    Meter.InkText(g,style,"Lumi",new RectangleF(0,0,180,24),Color.White,align);
+    int left=bitmap.Width,right=-1;
+    for(int x=0;x<bitmap.Width;x++)for(int y=0;y<bitmap.Height;y++)if(bitmap.GetPixel(x,y).A>0){
+     left=Math.Min(left,x);right=Math.Max(right,x);
+    }
+    Check(right>=left&&(align==0?right<60:align==1?left>=60&&right<120:left>=120),"repeated label alignment "+align);
+   }
+   using(var defaults=StringFormat.GenericTypographic)
+    Check(defaults.Alignment==StringAlignment.Near&&defaults.LineAlignment==StringAlignment.Near,"preserve shared text defaults");
+  }
+ }
  static void EditorFeatures(){
+  LabelAlignment();
   var cfg=new Settings{Mode=3,Theme=1};
   using(var editor=new Designer(cfg)){
    var groups=Get<ComboBox>(editor,"group");

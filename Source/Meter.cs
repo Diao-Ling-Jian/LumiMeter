@@ -83,7 +83,7 @@ partial class Meter:Form {
    Error,s=>{activityFailure=s;nextUsage=DateTime.UtcNow.AddMinutes(3);InvalidateContent();});
   flow=new FramePump(this,cfg.AnimationFps);
   flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal){AnimateBuddy();Refresh();}};
-  VisibleChanged+=(s,e)=>{ClearStar();if(!Visible)DockBuddy();UpdateFlow();};
+  VisibleChanged+=(s,e)=>{ClearStar();if(!Visible){HideMagnet();DockBuddy();}UpdateFlow();};
   LocationChanged+=(s,e)=>ClearStar();
   completion.HostsChanged=HostsChanged;
   completion.WindowEvent=AddTrace;
@@ -139,7 +139,7 @@ partial class Meter:Form {
  }
  internal void Stop(){
   if(finished)return;
-  finished=true;DockBuddy();taskTimer.Dispose();StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
+  finished=true;HideMagnet();DockBuddy();taskTimer.Dispose();StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
   if(tray.Icon!=null)tray.Icon.Dispose();
   taskAudio.Dispose();pressAudio.Dispose();impactAudio.Dispose();
   tray.Dispose();tick.Dispose();quick.Dispose();menu.Dispose();

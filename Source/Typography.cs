@@ -212,20 +212,26 @@ partial class Meter {
  internal string Highlight="";
  internal bool Sample;
  internal string Compose(string id,params string[] values){return Words.Expand(id,cfg.Get(id),values);}
+ // All rendering runs on the UI thread. Reuse private, unmodified formats
+ // across frames without changing GDI+'s shared typographic defaults.
+ static readonly StringFormat labelFormat=CreateLabelFormat(StringAlignment.Center);
+ static StringFormat CreateLabelFormat(StringAlignment alignment){
+  using(var template=StringFormat.GenericTypographic)
+   return new StringFormat(template){Alignment=alignment,LineAlignment=StringAlignment.Center,
+    FormatFlags=StringFormatFlags.NoWrap|StringFormatFlags.NoClip};
+ }
  internal static void InkText(Graphics g,Letter style,string text,RectangleF rect,Color c,int align){
   if(String.IsNullOrEmpty(text)||rect.Width<=0||rect.Height<=0)return;
-  using(var fmt=new StringFormat(StringFormat.GenericTypographic){Alignment=StringAlignment.Center,
-   LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap|StringFormatFlags.NoClip})
   using(var b=new SolidBrush(c))
   using(var font=style.FontAt(style.Size)){
-   SizeF ext=g.MeasureString(text,font,PointF.Empty,fmt);
+   SizeF ext=g.MeasureString(text,font,PointF.Empty,labelFormat);
    float fit=Math.Min(1f,Math.Min((rect.Width-1)/Math.Max(1,ext.Width),rect.Height/Math.Max(1,ext.Height)));
    float cx=align==1?rect.Left+rect.Width/2:align==2?rect.Right-ext.Width*fit/2:rect.Left+ext.Width*fit/2;
    var state=g.Save();
    g.SetClip(rect,CombineMode.Intersect);
    g.TranslateTransform(cx,rect.Top+rect.Height/2);
    g.ScaleTransform(fit,fit);
-   g.DrawString(text,font,b,0,0,fmt);
+   g.DrawString(text,font,b,0,0,labelFormat);
    g.Restore(state);
   }
  }

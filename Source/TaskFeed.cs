@@ -62,17 +62,22 @@ internal sealed class TaskFeed:IDisposable {
  readonly ConcurrentDictionary<string,byte> dirty=new ConcurrentDictionary<string,byte>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,long> offsets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,string> projects=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
- // The first JSON line may include very long instructions. Decode only the
- // bounded, JSON-escaped cwd string at the start of the session metadata.
- internal static string ProjectName(string header){
+ // The first JSON line may include very long instructions. Decode only
+ // individual JSON strings from the bounded session metadata prefix.
+ static string Metadata(string header,string field){
   if(!header.Contains("\"session_meta\""))return "";
-  var match=Regex.Match(header,"\"cwd\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\")");
+  var match=Regex.Match(header,"\""+field+"\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\")");
   if(!match.Success)return "";
+  try{return new JavaScriptSerializer().Deserialize<string>(match.Groups[1].Value)??"";}
+  catch(ArgumentException){}catch(InvalidOperationException){}catch(FormatException){}
+  return "";
+ }
+ internal static string ProjectName(string header){
   try{
-   string path=new JavaScriptSerializer().Deserialize<string>(match.Groups[1].Value);
+   string path=Metadata(header,"cwd");
    string name=Path.GetFileName(path.TrimEnd('\\','/'));
-   return String.IsNullOrWhiteSpace(name)||name=="."||name==".."||name.Any(Char.IsControl)?"":name;
-  }catch(ArgumentException){}catch(InvalidOperationException){}
+   return ProjectIndex.SafeName(name);
+  }catch(ArgumentException){}
   return "";
  }
  readonly DateTime since=DateTime.UtcNow;
@@ -127,9 +132,12 @@ internal sealed class TaskFeed:IDisposable {
     string header=Encoding.UTF8.GetString(prefix,0,count).Split('\n')[0];
     int instructions=header.IndexOf("\"base_instructions\"",StringComparison.Ordinal);
     if(instructions>=0)header=header.Substring(0,instructions);
-    if(header.Contains("\"session_meta\"")&&header.Contains("\"originator\"")&&
-       header.IndexOf("desktop",StringComparison.OrdinalIgnoreCase)<0&&
-       header.IndexOf("chatgpt",StringComparison.OrdinalIgnoreCase)<0)return result;
+    // A CLI session in a folder named Desktop is still a CLI session.
+    if(header.Contains("\"session_meta\"")&&header.Contains("\"originator\"")){
+     string origin=Metadata(header,"originator");
+     if(origin.IndexOf("desktop",StringComparison.OrdinalIgnoreCase)<0&&
+        origin.IndexOf("chatgpt",StringComparison.OrdinalIgnoreCase)<0)return result;
+    }
     project=ProjectName(header);discovered=project!="";
    }
    if(!offsets.TryGetValue(path,out pos)||pos>end)pos=0;
@@ -144,9 +152,10 @@ internal sealed class TaskFeed:IDisposable {
    string session=Path.GetFileNameWithoutExtension(path);
    Guid guid;
    if(session.Length>=36&&Guid.TryParse(session.Substring(session.Length-36),out guid))session=guid.ToString();
-   if(includeMetadata&&discovered)result.Add(new TaskEntry(DateTime.MinValue,"project",""){Project=project,Session=session});
    int start=0;
    for(int i=0;i<n;i++)if(bytes[i]==10){
+    if(start==0&&includeMetadata&&discovered)
+     result.Add(new TaskEntry(DateTime.MinValue,"project",""){Project=project,Session=session});
     if(!cut){
      string line=Encoding.UTF8.GetString(bytes,start,i-start);
      if(desktop){

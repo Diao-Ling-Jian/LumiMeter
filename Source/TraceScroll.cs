@@ -14,6 +14,7 @@ partial class Meter {
   trace.Clear();traceOffset=0;traceX=traceMaxX=0;
   traceRight=traceBottom=RectangleF.Empty;
  }
+ static readonly StringFormat traceFormat=CreateLabelFormat(StringAlignment.Near);
  void PaintTrace(Graphics g){
   int end=trace.Count-traceOffset,first=Math.Max(0,end-RowsVisible);
   float width=BodyWidth;
@@ -23,9 +24,7 @@ partial class Meter {
   var done=cfg.Get("monitor.done");
   using(var regular=normal.FontAt(normal.Size))
   using(var completed=done.FontAt(done.Size))
-  using(var brush=new SolidBrush(ink))
-  using(var fmt=new StringFormat(StringFormat.GenericTypographic){
-   LineAlignment=StringAlignment.Center,FormatFlags=StringFormatFlags.NoWrap|StringFormatFlags.NoClip}){
+  using(var brush=new SolidBrush(ink)){
    // Measure the same strings and fonts we draw. Long names scroll under
    // the clip, while timestamps and status dots remain fixed.
    for(int i=first;i<end;i++){
@@ -33,7 +32,7 @@ partial class Meter {
     string key=finishedRow?"monitor.done":"monitor.event";
     string text=Compose(key,TraceLabel(trace[i].Text));
     lines[i-first]=text;
-    float measured=g.MeasureString(text,finishedRow?completed:regular,PointF.Empty,fmt).Width+3;
+    float measured=g.MeasureString(text,finishedRow?completed:regular,PointF.Empty,traceFormat).Width+3;
     overflow[i-first]=Math.Max(0,measured-BodyWidth);
     width=Math.Max(width,measured);
    }
@@ -49,7 +48,7 @@ partial class Meter {
     var state=g.Save();
     g.SetClip(box,CombineMode.Intersect);
     float shift=Math.Min(traceX,overflow[i-first]);
-    g.DrawString(lines[i-first],finishedRow?completed:regular,brush,BodyLeft-shift,y+10,fmt);
+    g.DrawString(lines[i-first],finishedRow?completed:regular,brush,BodyLeft-shift,y+10,traceFormat);
     g.Restore(state);
    }
   }

@@ -60,11 +60,20 @@ partial class Meter {
   if(desktopFeed!=null)desktopFeed.Dispose();desktopFeed=null;
  }
  void NameWindow(int number,string project){
+  if(number<=0)return;
+  bool changed=false;
   foreach(var row in trace){
    if(row.WindowNumber!=number)continue;
-   row.Text="窗口 "+project+row.Text.Substring(row.Text.LastIndexOf(' '));
+   int status=row.Text.LastIndexOf(' ');
+   if(status<0)continue;
+   string text="窗口 "+project+row.Text.Substring(status);
+   if(row.Text==text)continue;
+   row.Text=text;changed=true;
   }
-  InvalidateContent();
+  if(changed)InvalidateTrace();
+ }
+ void InvalidateTrace(){
+  if(cfg.Mode==3&&!cfg.BackgroundOnly)InvalidateContent();
  }
  void AcceptEvent(TaskEntry entry){
   if(!cfg.Local)return;
@@ -93,10 +102,13 @@ partial class Meter {
   if(entry.Kind=="file"&&trace.Exists(x=>x.Kind=="file"&&x.Text==entry.Text&&Math.Abs((entry.Utc-x.Utc).TotalMilliseconds)<700))return;
   trace.Add(entry);
   if(trace.Count>100)trace.RemoveAt(0);
-  ScrollTrace(traceOffset==0?0:1);
+  if(traceOffset>0)traceOffset=Math.Min(trace.Count-RowsVisible,traceOffset+1);
+  InvalidateTrace();
  }
  void ScrollTrace(int delta){
-  traceOffset=Math.Max(0,Math.Min(trace.Count-RowsVisible,traceOffset+delta));InvalidateContent();
+  int next=Math.Max(0,Math.Min(trace.Count-RowsVisible,traceOffset+delta));
+  if(next==traceOffset)return;
+  traceOffset=next;InvalidateTrace();
  }
  static void Caption(Graphics g,string label,float x,float y,float width,Color color,float size=12,bool bold=false,int align=0){
   InkText(g,new Letter{Size=size,Bold=bold},label,new RectangleF(x,y,width,20),color,align);

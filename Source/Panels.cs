@@ -157,7 +157,7 @@ partial class Meter {
   Dot(g,25,265,3.5f,Fresh?(Pale?Hex(0x109675):Hex(0x59d9a8)):warn);
   string time=Current==null?"":Current.At.ToLocalTime().ToString(Current.At.ToLocalTime().Date==DateTime.Today?"HH:mm:ss":"MM/dd HH:mm");
 
-  if(cfg.Tab==2&&activity!=null&&Fresh)
+  if(cfg.Mode==2&&cfg.Tab==2&&activity!=null&&Fresh)
    DrawField(g,"syncday",36,246,160,36,hint,0,Sample?"10:18":activity.At.ToLocalTime().ToString("HH:mm"));
   else DrawField(g,"source",36,246,160,36,hint,0,Sample?T("示例数据"):Source,Sample?"10:18:36":time);
   if(!ShowLines)DrawField(g,"sync",198,246,168,36,warn,2,hand!=null?T("已暂停自动查询"):!cfg.Online?T("在线已关"):failure!=""?T(failure):pipe.Waiting?T("连接中…"):T("等待更新"));
@@ -215,7 +215,6 @@ partial class Meter {
   Sky(g,cache);
   PlanBadge(g);Buddy(g);
   if(cache)PaintLayer(g);else Content(g);
-  if(showMagnet)MagnetRing(g,Portrait.X+Portrait.Width/2,Portrait.Y+Portrait.Height/2);
   if(ShowLines)ScrollLines(g);
   if(cfg.Mode==3){MonitorBars(g);return;}
   if(Starlight&&Single!=-1){

@@ -52,6 +52,7 @@ internal sealed class CompletionWatch:IDisposable {
  readonly HashSet<IntPtr> tracked=new HashSet<IntPtr>();
  readonly HashSet<string> seen=new HashSet<string>();
  readonly Dictionary<string,string> projectNames=new Dictionary<string,string>();
+ Dictionary<Guid,string> pageProjects;
  readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>();
  internal Action<int[]> HostsChanged;
  internal Action<TaskEntry> WindowEvent;
@@ -71,7 +72,7 @@ internal sealed class CompletionWatch:IDisposable {
  long next,nextScan,ignoreUntil;
  bool pending;
  internal void Reset(){
-  epoch++;tracked.Clear();windows.Clear();sessions.Clear();projectNames.Clear();seen.Clear();serial=0;next=nextScan=ignoreUntil=0;
+  epoch++;tracked.Clear();windows.Clear();sessions.Clear();projectNames.Clear();pageProjects=null;seen.Clear();serial=0;next=nextScan=ignoreUntil=0;
   MutePending();
  }
  internal void MutePending(){
@@ -178,7 +179,10 @@ internal sealed class CompletionWatch:IDisposable {
   next=now+350;
   foreach(var session in sessions.Values)if(now-session.Last>86400000)session.Busy=false;
   bool scan=now>=nextScan;
-  if(scan)nextScan=now+1800;
+  // Only the single pending worker uses this dictionary. Reset drops
+  // the reference without mutating a cache a worker might still read.
+  if(scan){nextScan=now+1800;pageProjects=new Dictionary<Guid,string>();}
+  var names=local?pageProjects:null;
   var targets=new HashSet<IntPtr>(tracked);
   if(!scan&&active==IntPtr.Zero&&targets.Count==0)return;
   int ticket=epoch;pending=true;
@@ -191,7 +195,7 @@ internal sealed class CompletionWatch:IDisposable {
     foreach(var h in targets){
      if(!Native.IsWindow(h)||!Native.Match(h,out ignored))continue;
      int pid=Native.Pid(h);
-     try{results[h]=Read(h,pid,local);}catch(Exception){results[h]=new Sample(h,pid,"",-1);}
+     try{results[h]=Read(h,pid,names);}catch(Exception){results[h]=new Sample(h,pid,"",-1);}
     }
    }finally{
     post(()=>{
@@ -263,7 +267,7 @@ internal sealed class CompletionWatch:IDisposable {
   }
  }
  // Only inspect button labels and opaque runtime IDs, never the chat, title or input text.
- static Sample Read(IntPtr h,int pid,bool local){
+ static Sample Read(IntPtr h,int pid,Dictionary<Guid,string> names){
   var root=AutomationElement.FromHandle(h);
   if(root==null)return new Sample(h,pid,"",-1);
   var filter=new OrCondition(
@@ -294,12 +298,12 @@ internal sealed class CompletionWatch:IDisposable {
   }
   var page=selected??edit;
   string project="";
-  if(local&&state==1&&selected!=null){
+  if(names!=null&&state==1&&selected!=null){
    // A selected page sometimes exposes its session ID. Never infer a
    // project from the foreground app, a conversation title or a file event.
    Guid id;
    try{
-    if(Guid.TryParse(selected.Current.AutomationId,out id))project=ProjectIndex.Lookup(ProjectIndex.FileName,id.ToString());
+    if(Guid.TryParse(selected.Current.AutomationId,out id))project=ProjectIndex.PageName(ProjectIndex.FileName,id,names);
    }catch(ElementNotAvailableException){}
   }
   return new Sample(h,pid,page==null?"":String.Join(".",page.GetRuntimeId()),state,project);
