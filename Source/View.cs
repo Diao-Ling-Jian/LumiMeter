@@ -29,6 +29,7 @@ partial class Meter {
   if(Math.Abs(scale-s)>.01f){scale=s;LayoutCard();}
  }
  internal void LayoutCard(){
+  if(cfg.BackgroundOnly||cfg.Mode<2||(sprite!=null&&sprite.Width!=Pixels(45)))DockBuddy();
   if(!cfg.BackgroundOnly){backgroundZoom=1;zoomOffset=PointF.Empty;}
   ClearStar();ReleaseLayer();Colors();UpdateFlow();
   ClientSize=Expanded?new Size(Pixels(CW),Pixels(CH)):cfg.Mode==1?new Size(Pixels(NormalWidth),Pixels(184)):

@@ -747,6 +747,53 @@ static class Smoke {
    pipe.Dispose();Check(!pipe.Running&&!pipe.Waiting&&!pipe.LoadingActivity,"disconnect");
   }
  }
+ [System.Runtime.InteropServices.DllImport("user32.dll")]
+ static extern IntPtr SendMessage(IntPtr hwnd,int message,IntPtr buttons,IntPtr position);
+ static void Mouse(Control control,int msg,int x,int y){
+  SendMessage(control.Handle,msg,new IntPtr(msg==0x202?0:1),new IntPtr((y<<16)|x));
+ }
+ static void Bounce(){
+  var desk=new Rectangle(-1200,0,1200,860);
+  var frame=new Rectangle(-900,80,640,540);
+  foreach(int hz in FramePump.Rates)foreach(int side in new[]{45,68,90,135})foreach(bool inside in new[]{true,false}){
+   var motion=new BuddyMotion(new Point(inside?-550:-1080,250),side,inside,8000,-1000,0);
+   bool reflected=false,finished=false;
+   int last=motion.Location.X;
+   for(int i=0;i<20*hz;i++){
+    if(!motion.Tick(i/(double)hz,desk,frame)){finished=true;break;}
+    var r=new Rectangle(motion.Location,new Size(side,side));
+    if(!desk.Contains(r)||(inside?!frame.Contains(r):frame.IntersectsWith(r)))throw new Exception("crossed window edge "+r);
+    if(r.X<last)reflected=true;
+    last=r.X;
+   }
+   Check(reflected&&finished,"reflection, damping and return "+hz+" "+side+" "+inside);
+  }
+  var rest=new BuddyMotion(new Point(-710,575),45,true,0,0,0);
+  Check(rest.Tick(0,desk,frame)&&rest.Tick(2.999,desk,frame)&&!rest.Tick(3,desk,frame),"three full seconds at rest");
+  var moved=new BuddyMotion(new Point(-920,120),45,false,0,0,0);
+  Check(moved.Tick(0,desk,frame)&&moved.Location.X==-945,"straddling outside release");
+  frame.Offset(-100,0);
+  Check(moved.Tick(.01,desk,frame)&&!frame.IntersectsWith(new Rectangle(moved.Location,new Size(45,45))),"moving obstacle");
+  Check(!moved.Tick(.02,desk,desk),"no space outside maximized host");
+  if(output==null)return;
+  using(var m=Meter.Example(new Settings{Mode=2,Lock=true,SoundVolume=0})){
+   m.StartPosition=FormStartPosition.Manual;m.Location=new Point(-4000,-4000);m.Opacity=0;m.Show();
+   var before=m.Location;
+   Mouse(m,0x201,25,20);
+   Mouse(m,0x200,26,20);
+   Check(Get<bool>(m,"buddyDown")&&Get<BuddyWindow>(m,"sprite")==null,"tap tolerance");
+   Mouse(m,0x200,125,80);
+   var sprite=Get<BuddyWindow>(m,"sprite");
+   Check(sprite!=null&&sprite.Visible&&m.Location==before&&sprite.Width==45,"layered sprite with locked panel");
+   Mouse(m,0x202,125,80);
+   Check(Get<BuddyMotion>(m,"flight")!=null&&!Get<bool>(m,"buddyDown"),"throw on release");
+   Mouse(sprite,0x201,25,20);
+   Check(Get<BuddyMotion>(m,"flight")==null&&Get<bool>(m,"buddyDown"),"catch during flight");
+   Mouse(sprite,0x202,25,20);
+   Check(Get<BuddyMotion>(m,"flight")!=null,"second throw");
+   m.Hide();Check(sprite.IsDisposed&&Get<BuddyWindow>(m,"sprite")==null,"hide returns buddy");
+  }
+ }
  static void Animation(){
   var settings=new Settings{Mode=2,Theme=3,AnimationFps=120};
   using(var m=Meter.Example(settings)){
@@ -821,7 +868,7 @@ static class Smoke {
    Check(!old.Texts.ContainsKey("phrases")&&old.Follow.Ok()&&old.Free.Ok()&&old.WatchFolder=="","damaged preferences isolated");
    var closing=Meter.Example(new Settings());closing.Dispose();closing.Dispose();
    Check(Get<bool>(closing,"finished"),"disposing form stops background work");
-   PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+   Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }

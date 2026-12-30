@@ -39,8 +39,9 @@ partial class Meter {
  }
  SoundPlayer voice;
  int voiceLevel=-1;
- bool OverBuddy(Point point){return !cfg.BackgroundOnly&&cfg.Mode>=2&&Portrait.Contains(point.X/scale,point.Y/scale);}
+ bool OverBuddy(Point point){return sprite==null&&!cfg.BackgroundOnly&&cfg.Mode>=2&&Portrait.Contains(point.X/scale,point.Y/scale);}
  void Buddy(Graphics g){
+  if(sprite!=null)return;
   var state=g.Save();
   g.InterpolationMode=InterpolationMode.HighQualityBicubic;
   g.DrawImage(Art,Pose(clock.Elapsed.TotalSeconds));

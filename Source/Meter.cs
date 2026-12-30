@@ -76,8 +76,8 @@ partial class Meter:Form {
   pipe=new AccountPipe(Post,Success,a=>{activity=a;activityFailure="";nextUsage=DateTime.UtcNow.AddMinutes(10);InvalidateContent();},
    Error,s=>{activityFailure=s;nextUsage=DateTime.UtcNow.AddMinutes(3);InvalidateContent();});
   flow=new FramePump(this,cfg.AnimationFps);
-  flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal)Refresh();};
-  VisibleChanged+=(s,e)=>{ClearStar();UpdateFlow();};
+  flow.Tick+=(s,e)=>{if(!finished&&Visible&&!modal){AnimateBuddy();Refresh();}};
+  VisibleChanged+=(s,e)=>{ClearStar();if(!Visible)DockBuddy();UpdateFlow();};
   LocationChanged+=(s,e)=>ClearStar();
   completion.HostsChanged=HostsChanged;
   completion.WindowEvent=AddTrace;
@@ -102,7 +102,7 @@ partial class Meter:Form {
   menu.Opened+=(s,e)=>InvalidateContent();
   menu.Closed+=(s,e)=>{lastSeen=IntPtr.Zero;SetHover(-1);InvalidateContent();};
   MouseDown+=Press;MouseMove+=Drag;MouseUp+=Release;
-  MouseCaptureChanged+=(s,e)=>{if(!Capture)ReleaseBuddy();if(!Capture&&down.HasValue){down=null;moving=false;}};
+  MouseCaptureChanged+=(s,e)=>{if(!Capture&&buddyDown)DockBuddy();if(!Capture&&down.HasValue){down=null;moving=false;}};
   MouseLeave+=(s,e)=>{ClearStar();SetHover(-1);Cursor=Cursors.Default;};
   LayoutCard();
  }
@@ -131,7 +131,7 @@ partial class Meter:Form {
  }
  internal void Stop(){
   if(finished)return;
-  finished=true;taskTimer.Dispose();StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
+  finished=true;DockBuddy();taskTimer.Dispose();StopFeed();completion.Dispose();CloseCustomNotice();flow.Stop();flow.Dispose();tick.Stop();pipe.Dispose();tray.Visible=false;
   if(tray.Icon!=null)tray.Icon.Dispose();
   tray.Dispose();tick.Dispose();quick.Dispose();menu.Dispose();
  }
@@ -149,13 +149,16 @@ partial class Meter:Form {
  void Press(object sender,MouseEventArgs e){
   ClearStar();
   if(e.Button!=MouseButtons.Left||modal)return;
-  if(OverBuddy(e.Location)){PressBuddy();return;}
+  if(OverBuddy(e.Location)){
+   GrabBuddy(PointToScreen(e.Location),new Point(e.X-Pixels(9),e.Y-Pixels(5)));
+   PressBuddy();return;
+  }
   pressTab=ViewAt(e.Location);pressPoint=e.Location;
   origin=Location;down=System.Windows.Forms.Cursor.Position;moving=false;Capture=true;
  }
  Rectangle Work(Screen screen){return Native.Inset(screen.WorkingArea,Pixels(6));}
  void Drag(object sender,MouseEventArgs e){
-  if(buddyDown)return;
+  if(buddyDown){DragBuddy(PointToScreen(e.Location));return;}
   if(!down.HasValue){
    SetHover(ViewAt(e.Location));
    TrackStar(e.Location,previewTime??clock.Elapsed.TotalSeconds);
@@ -173,7 +176,7 @@ partial class Meter:Form {
   Location=Position.Move(raw,Size,area,win,snap,out deskDrop);
  }
  void Release(object sender,MouseEventArgs e){
-  if(buddyDown){if(e.Button==MouseButtons.Left)ReleaseBuddy();return;}
+  if(buddyDown){if(e.Button==MouseButtons.Left)ThrowBuddy(PointToScreen(e.Location));return;}
   if(e.Button!=MouseButtons.Left&&down.HasValue)return;
   bool click=e.Button==MouseButtons.Left&&down.HasValue&&!moving&&pressTab>=0&&pressTab==ViewAt(e.Location)&&
    Math.Abs(e.X-pressPoint.X)+Math.Abs(e.Y-pressPoint.Y)<Pixels(5);
