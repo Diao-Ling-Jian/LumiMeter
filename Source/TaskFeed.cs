@@ -5,6 +5,8 @@ using System.Collections.Concurrent;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Web.Script.Serialization;
 using System.Globalization;
 using System.Threading.Tasks;
 using Map=System.Collections.Generic.Dictionary<string,object>;
@@ -12,7 +14,8 @@ using Map=System.Collections.Generic.Dictionary<string,object>;
 namespace LumiMeter {
 internal sealed class TaskEntry {
  internal DateTime Utc;
- internal string Kind,Text,Turn,Session="";
+ internal string Kind,Text,Turn,Session="",Project="";
+ internal int WindowNumber;
  internal TaskEntry(DateTime utc,string kind,string text,string turn=""){
   Utc=utc;Kind=kind;Text=text;Turn=turn==null||turn=="null"||turn=="undefined"?"":turn;
  }
@@ -58,6 +61,20 @@ internal sealed class TaskEntry {
 internal sealed class TaskFeed:IDisposable {
  readonly ConcurrentDictionary<string,byte> dirty=new ConcurrentDictionary<string,byte>(StringComparer.OrdinalIgnoreCase);
  readonly Dictionary<string,long> offsets=new Dictionary<string,long>(StringComparer.OrdinalIgnoreCase);
+ readonly Dictionary<string,string> projects=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+ // The first JSON line may include very long instructions. Decode only the
+ // bounded, JSON-escaped cwd string at the start of the session metadata.
+ internal static string ProjectName(string header){
+  if(!header.Contains("\"session_meta\""))return "";
+  var match=Regex.Match(header,"\"cwd\"\\s*:\\s*(\"(?:[^\"\\\\]|\\\\.)*\")");
+  if(!match.Success)return "";
+  try{
+   string path=new JavaScriptSerializer().Deserialize<string>(match.Groups[1].Value);
+   string name=Path.GetFileName(path.TrimEnd('\\','/'));
+   return String.IsNullOrWhiteSpace(name)||name=="."||name==".."||name.Any(Char.IsControl)?"":name;
+  }catch(ArgumentException){}catch(InvalidOperationException){}
+  return "";
+ }
  readonly DateTime since=DateTime.UtcNow;
  readonly bool desktop;
  readonly string filter;
@@ -86,7 +103,7 @@ internal sealed class TaskFeed:IDisposable {
  void CheckFiles(){
   foreach(var pair in offsets.ToArray()){
    var f=new FileInfo(pair.Key);
-   if(!f.Exists)offsets.Remove(pair.Key);
+   if(!f.Exists){offsets.Remove(pair.Key);projects.Remove(pair.Key);}
    else if(f.Length!=pair.Value)dirty[pair.Key]=0;
   }
   if(DateTime.UtcNow<nextDiscover)return;
@@ -99,17 +116,21 @@ internal sealed class TaskFeed:IDisposable {
   }
  }
  void Changed(object sender,FileSystemEventArgs e){if(!closed)dirty[e.FullPath]=0;}
- internal List<TaskEntry> ReadNew(string path,bool show){
+ internal List<TaskEntry> ReadNew(string path,bool show,bool includeMetadata=false){
   var result=new List<TaskEntry>();
   using(var f=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.ReadWrite|FileShare.Delete)){
    long pos,end=f.Length;
-   if(!desktop&&!offsets.ContainsKey(path)&&end>0){
-    byte[] prefix=new byte[(int)Math.Min(2048,end)];
+   string project="";bool discovered=false;
+   if(!desktop&&end>0&&(!projects.TryGetValue(path,out project)||!offsets.TryGetValue(path,out pos)||pos>end)){
+    byte[] prefix=new byte[(int)Math.Min(16384,end)];
     int count=f.Read(prefix,0,prefix.Length);
     string header=Encoding.UTF8.GetString(prefix,0,count).Split('\n')[0];
+    int instructions=header.IndexOf("\"base_instructions\"",StringComparison.Ordinal);
+    if(instructions>=0)header=header.Substring(0,instructions);
     if(header.Contains("\"session_meta\"")&&header.Contains("\"originator\"")&&
        header.IndexOf("desktop",StringComparison.OrdinalIgnoreCase)<0&&
        header.IndexOf("chatgpt",StringComparison.OrdinalIgnoreCase)<0)return result;
+    project=ProjectName(header);discovered=project!="";
    }
    if(!offsets.TryGetValue(path,out pos)||pos>end)pos=0;
    const int cap=2097152;
@@ -123,6 +144,7 @@ internal sealed class TaskFeed:IDisposable {
    string session=Path.GetFileNameWithoutExtension(path);
    Guid guid;
    if(session.Length>=36&&Guid.TryParse(session.Substring(session.Length-36),out guid))session=guid.ToString();
+   if(includeMetadata&&discovered)result.Add(new TaskEntry(DateTime.MinValue,"project",""){Project=project,Session=session});
    int start=0;
    for(int i=0;i<n;i++)if(bytes[i]==10){
     if(!cut){
@@ -132,14 +154,17 @@ internal sealed class TaskFeed:IDisposable {
       if(entry!=null)result.Add(entry);
      }else{
       foreach(var entry in TaskEntry.Parse(line,since,show)){
-       entry.Session=session;
+       entry.Session=session;entry.Project=project;
        result.Add(entry);
       }
      }
     }
     cut=false;start=i+1;
    }
-   if(offsets.Count>=128&&!offsets.ContainsKey(path))offsets.Remove(offsets.Keys.First());
+   if(offsets.Count>=128&&!offsets.ContainsKey(path)){
+    var oldest=offsets.Keys.First();offsets.Remove(oldest);projects.Remove(oldest);
+   }
+   if(!desktop&&start>0)projects[path]=project;
    offsets[path]=pos+start;
   }
   return result;
@@ -159,7 +184,7 @@ internal sealed class TaskFeed:IDisposable {
     if(check)try{CheckFiles();}catch(IOException){}catch(UnauthorizedAccessException){}
     foreach(var path in dirty.Keys.Take(16)){
      byte ignored;if(!dirty.TryRemove(path,out ignored))continue;
-     try{batch.AddRange(ReadNew(path,show));}
+     try{batch.AddRange(ReadNew(path,show,true));}
      catch(IOException){if(File.Exists(path))dirty[path]=0;}
      catch(UnauthorizedAccessException){}
     }

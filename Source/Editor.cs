@@ -95,8 +95,8 @@ sealed partial class Designer:Form {
   Work=new Settings{Mode=1,NormalPeriod=1,Theme=source.Theme,AnimationFps=source.AnimationFps,Interval=source.Interval,English=source.English,EnglishTexts=source.EnglishTexts.ToDictionary(p=>p.Key,p=>p.Value.Copy()),Texts=source.Texts.ToDictionary(p=>p.Key,p=>p.Value.Copy())};
   Example=Meter.Example(Work);
   var now=DateTime.Today.AddHours(10).AddMinutes(18).ToUniversalTime();
-  Example.AddTrace(new TaskEntry(now,"start","窗口 01 开始"));
-  Example.AddTrace(new TaskEntry(now.AddSeconds(23),"done","窗口 01 结束"));
+  Example.AddTrace(new TaskEntry(now,"start","窗口 LumiMeter 开始"));
+  Example.AddTrace(new TaskEntry(now.AddSeconds(23),"done","窗口 LumiMeter 结束"));
   bool dark=Example.IsDark;
   Desktop.TitleBar(this,dark);
   paper=dark?Color.FromArgb(33,33,33):Color.White;

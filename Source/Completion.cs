@@ -23,7 +23,7 @@ internal sealed class CompletionState {
 internal sealed class CompletionWatch:IDisposable {
  sealed class Session {
   internal int Number;
-  internal string Turn="";
+  internal string Turn="",Project="";
   internal bool Busy;
   internal DateTime Started,Ended;
   internal long Last;
@@ -50,9 +50,11 @@ internal sealed class CompletionWatch:IDisposable {
  readonly Dictionary<Tuple<IntPtr,int,string>,Window> windows=new Dictionary<Tuple<IntPtr,int,string>,Window>();
  readonly HashSet<IntPtr> tracked=new HashSet<IntPtr>();
  readonly HashSet<string> seen=new HashSet<string>();
+ readonly Dictionary<string,string> projectNames=new Dictionary<string,string>();
  readonly Dictionary<string,Session> sessions=new Dictionary<string,Session>();
  internal Action<int[]> HostsChanged;
  internal Action<TaskEntry> WindowEvent;
+ internal Action<int,string> ProjectFound;
  readonly List<System.Windows.Forms.Timer> scheduled=new List<System.Windows.Forms.Timer>();
  readonly Action notify;
  bool Logging{get{return sessions.Values.Any(x=>x.Busy);}}
@@ -68,7 +70,7 @@ internal sealed class CompletionWatch:IDisposable {
  long next,nextScan,ignoreUntil;
  bool pending;
  internal void Reset(){
-  epoch++;tracked.Clear();windows.Clear();sessions.Clear();seen.Clear();serial=0;next=nextScan=ignoreUntil=0;
+  epoch++;tracked.Clear();windows.Clear();sessions.Clear();projectNames.Clear();seen.Clear();serial=0;next=nextScan=ignoreUntil=0;
   MutePending();
  }
  internal void MutePending(){
@@ -77,8 +79,13 @@ internal sealed class CompletionWatch:IDisposable {
  internal static int Remaining(DateTime stamp,DateTime now){
   return Math.Max(1,Math.Min(1000,(int)Math.Ceiling(1000-(now-stamp).TotalMilliseconds)));
  }
- static string Label(int number,string status){
-  return "窗口 "+number.ToString("D2",System.Globalization.CultureInfo.InvariantCulture)+" "+status;
+ static string Label(int number,string status,string project=""){
+  return "窗口 "+(project==""?number.ToString("D2",System.Globalization.CultureInfo.InvariantCulture):project)+" "+status;
+ }
+ void AttachProject(Session session,string project){
+  if(project==""||session.Project!="")return;
+  session.Project=project;
+  if(ProjectFound!=null)ProjectFound(session.Number,project);
  }
  // Only reconcile a late log with an unambiguous button transition. Never
  // apply a global duplicate cooldown to unrelated background completions.
@@ -101,13 +108,22 @@ internal sealed class CompletionWatch:IDisposable {
   seen.Add(turn);
  }
  internal bool Event(TaskEntry entry,bool enabled){
-  bool start=entry.Kind=="start"||entry.Kind=="active";
-  if(!start&&entry.Kind!="done"&&entry.Kind!="idle"&&entry.Kind!="cancel")return false;
   string turn=entry.Turn;
-  if(turn!=""&&seen.Contains(turn))return false;
   string key=entry.Session!=""?"session:"+entry.Session:"turn:"+turn;
   Session session;
   sessions.TryGetValue(key,out session);
+  if(entry.Kind=="project"){
+   if(projectNames.Count>=256)projectNames.Clear();
+   projectNames[key]=entry.Project;
+   if(session!=null)AttachProject(session,entry.Project);
+   return false;
+  }
+  bool start=entry.Kind=="start"||entry.Kind=="active";
+  if(!start&&entry.Kind!="done"&&entry.Kind!="idle"&&entry.Kind!="cancel")return false;
+  string known;
+  if(entry.Project==""&&projectNames.TryGetValue(key,out known))entry.Project=known;
+  if(session!=null)AttachProject(session,entry.Project);
+  if(turn!=""&&seen.Contains(turn))return false;
   // A turn can be reported both by the desktop and by a session file.
   if(turn!=""&&(session==null||!session.Busy)){
    var byTurn=sessions.Values.FirstOrDefault(x=>x.Busy&&x.Turn==turn);
@@ -127,6 +143,8 @@ internal sealed class CompletionWatch:IDisposable {
    }
    sessions[key]=session=new Session{Number=match==null?++serial:match.Number};
   }
+  AttachProject(session,entry.Project);
+  entry.WindowNumber=session.Number;
   long now=watch.ElapsedMilliseconds;
   if(match!=null){
    bool complete=!match.Reported;
@@ -138,7 +156,7 @@ internal sealed class CompletionWatch:IDisposable {
    bool first=!session.Busy;
    if(first||turn!=""){session.Turn=turn;session.Started=entry.Utc;}
    session.Last=now;session.Busy=true;
-   entry.Text=Label(session.Number,"开始");
+   entry.Text=Label(session.Number,"开始",session.Project);
    return first&&match==null;
   }
   if(session.Busy&&session.Turn!=""&&turn!=""&&turn!=session.Turn)return false;
@@ -147,7 +165,7 @@ internal sealed class CompletionWatch:IDisposable {
   if(session.Busy)Remember(session.Turn);
   session.Last=now;session.Ended=entry.Utc;session.Busy=false;session.Turn=turn;
   ignoreUntil=now+1800;
-  entry.Text=Label(session.Number,entry.Kind!="cancel"?"结束":entry.Text=="任务失败"?"失败":"中止");
+  entry.Text=Label(session.Number,entry.Kind!="cancel"?"结束":entry.Text=="任务失败"?"失败":"中止",session.Project);
   if(enabled&&entry.Kind!="cancel"&&DateTime.UtcNow-entry.Utc<=TimeSpan.FromSeconds(30))Schedule(entry.Utc);
   return true;
  }
@@ -216,11 +234,11 @@ internal sealed class CompletionWatch:IDisposable {
    if(!window.Reported&&(window.State.Busy||done)&&(!local||now-window.Started>=900)){
     if(window.Number==0)window.Number=++serial;
     window.Reported=true;
-    if(WindowEvent!=null)WindowEvent(new TaskEntry(window.Began,"start",Label(window.Number,"开始")));
+    if(WindowEvent!=null)WindowEvent(new TaskEntry(window.Began,"start",Label(window.Number,"开始")){WindowNumber=window.Number});
    }
    if(done&&window.Reported){
     window.Reported=false;
-    if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done",Label(window.Number,"结束")));
+    if(WindowEvent!=null)WindowEvent(new TaskEntry(DateTime.UtcNow,"done",Label(window.Number,"结束")){WindowNumber=window.Number});
     if(enabled)notify();
    }
   }

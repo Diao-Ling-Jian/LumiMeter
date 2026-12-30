@@ -87,6 +87,7 @@ partial class Meter:Form {
   LocationChanged+=(s,e)=>ClearStar();
   completion.HostsChanged=HostsChanged;
   completion.WindowEvent=AddTrace;
+  completion.ProjectFound=NameWindow;
   MouseWheel+=(s,e)=>{
    if(ZoomBackground(e.Location,e.Delta,(ModifierKeys&Keys.Alt)!=0)){
     var handled=e as HandledMouseEventArgs;

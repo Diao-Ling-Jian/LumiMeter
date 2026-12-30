@@ -360,7 +360,7 @@ partial class Meter {
  string TraceLabel(string text){
   if(!cfg.English)return text;
   if(text.StartsWith("窗口 ",StringComparison.Ordinal)){
-   int end=text.IndexOf(' ',3);
+   int end=text.LastIndexOf(' ');
    if(end>3)return "Window "+text.Substring(3,end-3)+" "+T(text.Substring(end+1));
   }
   int split=text.IndexOf("  ",StringComparison.Ordinal);

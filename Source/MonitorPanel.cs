@@ -59,11 +59,18 @@ partial class Meter {
   if(feed!=null)feed.Dispose();feed=null;
   if(desktopFeed!=null)desktopFeed.Dispose();desktopFeed=null;
  }
+ void NameWindow(int number,string project){
+  foreach(var row in trace){
+   if(row.WindowNumber!=number)continue;
+   row.Text="窗口 "+project+row.Text.Substring(row.Text.LastIndexOf(' '));
+  }
+  InvalidateContent();
+ }
  void AcceptEvent(TaskEntry entry){
   if(!cfg.Local)return;
   if(entry.Kind!="file"&&!completion.Event(entry,cfg.CompletionSound))return;
   // Do not retain raw session or turn identifiers in the display history.
-  AddTrace(new TaskEntry(entry.Utc,entry.Kind=="idle"?"done":entry.Kind,entry.Text));
+  AddTrace(new TaskEntry(entry.Utc,entry.Kind=="idle"?"done":entry.Kind,entry.Text){WindowNumber=entry.WindowNumber});
  }
  void HostsChanged(int[] ids){
   if(!hosts.Update(ids))return;
@@ -135,7 +142,7 @@ partial class Meter {
    DrawField(g,"monitor.time",30,y,55,20,hint,0,entry.Utc.ToLocalTime().ToString("HH:mm:ss"));
    Dot(g,92,y+10,2.7f,marker);
    string text=TraceLabel(entry.Text);
-   if(text.Length>34)text=text.Substring(0,33)+"…";
+   if(text.Length>34)text=entry.WindowNumber==0?text.Substring(0,33)+"…":text.Substring(0,23)+"…"+text.Substring(text.Length-10);
    DrawField(g,entry.Kind=="done"?"monitor.done":"monitor.event",103,y,249,20,ink,0,text);
   }
   // All sample timestamps use one style. Make both rows clickable in the editor.

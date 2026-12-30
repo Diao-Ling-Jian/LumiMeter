@@ -15,6 +15,8 @@ static class Desktop {
    }
   };
   c.SizeChanged+=(o,e)=>update();update();
+  var menu=c as ToolStripDropDown;
+  if(menu!=null)new MenuLayer(menu);
  }
  [DllImport("dwmapi.dll")]static extern int DwmSetWindowAttribute(IntPtr hwnd,int attr,ref int value,int size);
  internal static void TitleBar(Form f,bool dark){

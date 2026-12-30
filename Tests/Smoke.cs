@@ -507,10 +507,10 @@ static partial class Smoke {
     var modes=(ToolStripMenuItem)Get<ContextMenuStrip>(m,"menu").Items[0];
     Check(modes.DropDownItems.Count==3&&modes.DropDownItems["监控"]==null,"no duplicate monitor menu");
     var t=DateTime.Today.AddHours(10).AddMinutes(18);
-    m.AddTrace(new TaskEntry(t,"start","窗口 01 开始"));
+    m.AddTrace(new TaskEntry(t,"start","窗口 LumiMeter 开始"));
     m.AddTrace(new TaskEntry(t.AddSeconds(5),"file","查看  README.md"));
     m.AddTrace(new TaskEntry(t.AddSeconds(18),"file","修改  Completion.cs"));
-    m.AddTrace(new TaskEntry(t.AddSeconds(23),"done","窗口 01 结束"));
+    m.AddTrace(new TaskEntry(t.AddSeconds(23),"done","窗口 LumiMeter 结束"));
     Save(m,"monitor");
     m.online=Free(43200,28);m.sampleHour=2;cfg.Theme=0;m.LayoutCard();Save(m,"polar");
     Run(m,"ChooseView",2);Check(cfg.Mode==2&&cfg.Tab==2,"monitor to history");
@@ -876,7 +876,7 @@ static partial class Smoke {
    Check(!old.Texts.ContainsKey("phrases")&&old.Follow.Ok()&&old.Free.Ok()&&old.WatchFolder=="","damaged preferences isolated");
    var closing=Meter.Example(new Settings());closing.Dispose();closing.Dispose();
    Check(Get<bool>(closing,"finished"),"disposing form stops background work");
-   BuddyFeatures();SoundFeatures();MonitorFeatures();EditorFeatures();Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
+   ProjectAndMenus();BuddyFeatures();SoundFeatures();MonitorFeatures();EditorFeatures();Bounce();PreRelease();Background();Focus();Data();Integration();Scenes();if(output!=null)Animation();Console.WriteLine("PASS "+assertions+" assertions. "+BuildInfo.Title);return 0;
   }catch(Exception e){Console.Error.WriteLine(e);return 1;}
  }
 }
