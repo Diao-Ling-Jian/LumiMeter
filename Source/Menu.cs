@@ -99,7 +99,8 @@ partial class Meter {
    Save();
   },cfg.BuddyImpact);
   Slider(impact,"碰撞能量损耗",T("碰撞能量损耗"),cfg.ImpactLoss,n=>cfg.ImpactLoss=n);
-  var magnetMenu=Item(impact,"磁吸").DropDownItems;
+  var magnetItem=Item(impact,"磁吸");
+  var magnetMenu=magnetItem.DropDownItems;
   Item(magnetMenu,"弹射过程复原",()=>{cfg.MagnetFlight=!cfg.MagnetFlight;Save();},cfg.MagnetFlight);
   var previewBox=new PictureBox{Size=new Size(Pixels(184),Pixels(148)),BackColor=Pale?Color.White:Color.FromArgb(40,40,42)};
   previewBox.Paint+=(o,e)=>{
@@ -112,13 +113,23 @@ partial class Meter {
    g.DrawImage(Art,new RectangleF(x-side/2,y-side/2,side,side));
    MagnetRing(g,x,y,(float)SnapRadius*zoom,scale);
   };
-  var strength=Slider(magnetMenu,"磁吸强度",T("磁吸强度"),cfg.MagnetStrength,n=>{
-   cfg.MagnetStrength=n;previewBox.Invalidate();
-   if(magnetPreview!=null)ShowMagnet();
-  });
-  strength.DropDownItems.Add(new ToolStripControlHost(previewBox){AutoSize=false,Size=previewBox.Size,Margin=Padding.Empty});
-  strength.DropDownOpened+=(o,e)=>ShowMagnet();
-  strength.DropDownClosed+=(o,e)=>HideMagnet();
+  // Keep the slider in this menu. A separate flyout can close while
+  // crossing an overlapping parent, especially near the screen edge.
+  var strength=new VolumeSlider(cfg.MagnetStrength,Pale){
+   AccessibleName=T("磁吸强度"),Size=new Size(Pixels(184),Pixels(34))};
+  var caption=new PictureBox{Size=new Size(strength.Width,Pixels(28)),
+   BackColor=strength.BackColor,ForeColor=strength.ForeColor,Font=menu.Font};
+  string prefix=T("磁吸强度")+"   ";
+  caption.Paint+=(o,e)=>TextRenderer.DrawText(e.Graphics,prefix+strength.Value+"%",caption.Font,caption.ClientRectangle,caption.ForeColor,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter);
+  strength.ValueChanged+=(o,e)=>{
+   cfg.MagnetStrength=strength.Value;caption.Invalidate();
+   previewBox.Invalidate();
+   if(magnetItem.DropDown.Visible)ShowMagnet();
+  };
+  magnetMenu.Add(new ToolStripControlHost(caption){AutoSize=false,Size=caption.Size,Margin=Padding.Empty});
+  magnetMenu.Add(new ToolStripControlHost(strength){Name="磁吸强度",AutoSize=false,Size=strength.Size,Margin=Padding.Empty});
+  magnetMenu.Add(new ToolStripControlHost(previewBox){AutoSize=false,Size=previewBox.Size,Margin=Padding.Empty});
+  magnetItem.DropDownClosed+=(o,e)=>{HideMagnet();Save();};
   foreach(int value in FramePump.Rates){
    int rate=value;
    Item(frames,rate+" FPS",()=>{cfg.AnimationFps=rate;flow.Rate=rate;Save();},cfg.AnimationFps==rate);

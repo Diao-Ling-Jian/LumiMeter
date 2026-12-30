@@ -5,6 +5,7 @@ using System.Windows.Forms;
 namespace LumiMeter {
 sealed class VolumeSlider:Control {
  int level;
+ bool dragging;
  public event EventHandler ValueChanged;
  public int Value {
   get{return level;}
@@ -26,15 +27,19 @@ sealed class VolumeSlider:Control {
  void Seek(int x){Value=(int)Math.Round(100*(x-Inset)/Math.Max(1,Width-2*Inset));}
  protected override void OnMouseDown(MouseEventArgs e){
   base.OnMouseDown(e);
-  if(e.Button==MouseButtons.Left){Focus();Capture=true;Seek(e.X);}
+  if(e.Button==MouseButtons.Left){Focus();Capture=true;dragging=true;Seek(e.X);}
  }
  protected override void OnMouseMove(MouseEventArgs e){
   base.OnMouseMove(e);
-  if(Capture&&e.Button==MouseButtons.Left)Seek(e.X);
+  if(dragging&&Capture)Seek(e.X);
  }
  protected override void OnMouseUp(MouseEventArgs e){
-  if(e.Button==MouseButtons.Left)Capture=false;
+  if(e.Button==MouseButtons.Left&&dragging){dragging=false;Capture=false;}
   base.OnMouseUp(e);
+ }
+ protected override void OnMouseCaptureChanged(EventArgs e){
+  if(!Capture)dragging=false;
+  base.OnMouseCaptureChanged(e);
  }
  protected override bool IsInputKey(Keys key){
   var k=key&Keys.KeyCode;

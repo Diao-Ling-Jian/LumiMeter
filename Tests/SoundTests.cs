@@ -59,7 +59,7 @@ static partial class Smoke {
    var magnets=Sub(physics,"磁吸");
    Check(!cfg.MagnetFlight,"flight capture opt in");
    magnets["弹射过程复原"].PerformClick();
-   var magnet=SliderFor(magnets,"磁吸强度");
+   var magnet=(VolumeSlider)((ToolStripControlHost)magnets["磁吸强度"]).Control;
    Check(magnet.Value==50&&cfg.MagnetStrength==50,"original magnet default");
    magnet.Value=83;
    Check(cfg.MagnetStrength==83&&cfg.ImpactLoss==54,"independent magnet slider");

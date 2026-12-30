@@ -32,7 +32,8 @@ sealed class BuddyReturn {
  }
 }
 partial class Meter {
- BuddyWindow sprite,magnetPreview;
+ BuddyWindow sprite;
+ bool magnetPreview;
  BuddyMotion flight;
  BuddyReturn magnet;
  bool leftHome;
@@ -46,21 +47,14 @@ partial class Meter {
   }
  }
  void HideMagnet(){
-  if(magnetPreview==null)return;
-  magnetPreview.Dispose();magnetPreview=null;
+  if(!magnetPreview)return;
+  magnetPreview=false;Invalidate();
  }
  void ShowMagnet(){
-  // The portrait is right next to the panel edges. Paint the true range
-  // on a click-through layer, only when opening or changing the slider.
+  // Repaint the existing double-buffered panel without opening a window
+  // while the menu has pointer capture.
   if(!Visible||cfg.Mode<2||cfg.BackgroundOnly)return;
-  float radius=(float)(SnapRadius*scale);
-  int half=(int)Math.Ceiling(radius+2*scale);
-  var at=BuddyHome;
-  at.Offset(Pixels(Portrait.Width/2)-half,Pixels(Portrait.Height/2)-half);
-  try{
-   if(magnetPreview==null)magnetPreview=new BuddyWindow(true);
-   if(!magnetPreview.Render(this,2*half,at,g=>MagnetRing(g,half,half,radius,scale)))HideMagnet();
-  }catch(System.ComponentModel.Win32Exception){HideMagnet();}
+  magnetPreview=true;Invalidate();
  }
  Point grab,previousPointer;
  double previousTime,throwX,throwY,nextImpact;

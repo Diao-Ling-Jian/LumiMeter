@@ -16,14 +16,11 @@ sealed class BuddyWindow:Form {
  [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr obj);
  [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
  protected override bool ShowWithoutActivation{get{return true;}}
- readonly bool clickThrough;
  protected override CreateParams CreateParams{get{
   var p=base.CreateParams;p.ExStyle|=0x08080080;
-  if(clickThrough)p.ExStyle|=0x20; // WS_EX_TRANSPARENT on a layered window
   return p;
  }}
- internal BuddyWindow(bool preview=false){
-  clickThrough=preview;
+ internal BuddyWindow(){
   FormBorderStyle=FormBorderStyle.None;ShowInTaskbar=false;TopMost=true;
   StartPosition=FormStartPosition.Manual;AutoScaleMode=AutoScaleMode.None;
  }
