@@ -1,6 +1,14 @@
-# LumiMeter
-The new Windows desktop package’s remaining quota pop-up window, LumiMeter, is here! No more staring at the tiny, pathetic indicator in the lower-left corner of the desktop—now follow LumiMeter and master Codex with ease!
-全新的Windows桌面套餐余量浮窗　 **LumiMeter**  来啦！不用再盯着桌面端左下角可怜的小标记，现在跟随LumiMeter，一手玩转Codex吧！
+<p align="center">
+  <img src="Source/Buddy.png" width="96" alt="Lumi">
+</p>
+
+<h1 align="center">LumiMeter</h1>
+
+<p align="center">
+  <strong>中文</strong> | <a href="README.en.md">English</a>
+</p>
+
+<p align="center">一款跟随 ChatGPT 窗口的 Windows 浮窗，随时查看 Codex 剩余额度、重置时间和任务动态。</p>
 
 ---
 
